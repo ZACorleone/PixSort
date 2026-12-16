@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.png binary
+*.heic binary
+*.ico binary
+*.npy binary
+ai/*.txt -text -whitespace
+licenses/*.txt -whitespace
+installer/*.txt -text -whitespace
+*.iss text eol=crlf
+*.ps1 text eol=crlf

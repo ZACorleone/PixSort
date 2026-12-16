@@ -1,0 +1,15 @@
+{
+  "CLIP-LICENSE.txt": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
+  "face_detection_yunet-LICENSE.txt": "c83b8120c50ccbd4c4f96edf53141bdd566ebb8f8e9227e415326aa1b1aba958",
+  "face_detection_yunet_2023mar.onnx": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+  "facial_expression_recognition-LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+  "facial_expression_recognition_mobilefacenet_2022july.onnx": "4f61307602fc089ce20488a31d4e4614e3c9753a7d6c41578c854858b183e1a9",
+  "NanoDet-LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+  "object_detection_nanodet_2022nov.onnx": "4b82da9944b88577175ee23a459dce2e26e6e4be573def65b1055dc2d9720186",
+  "ONNXRuntime-LICENSE.txt": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674",
+  "onnxruntime_providers_shared.dll": "747c2ed0ca260a37d43bac97f6c60bda9f42daada3918ec991d9f6c6e0a01746",
+  "onnxruntime_pybind11_state.pyd": "43b25572ace7c2e8990a2f9ae324cdd0d9f6a99540ba0086298863cc4eaa1b37",
+  "SOURCES.txt": "421cf1a976629bf05e821a6cea3ef14e23ee3f534d4857bf4798361a87f12367",
+  "ThirdPartyNotices.txt": "e00f828e0a33de591a355ae6606d2625f5758da7d2c844db7821c9dd3e3647b6",
+  "vision_model_quantized.onnx": "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299"
+}
