@@ -1,0 +1,13 @@
+PixSort 1.0.0 Privacy Notice
+
+Processing
+No account is required. Review and AI inference run locally. This build does not send photos, analysis results or usage analytics to the author. Data can include paths, hashes, capture metadata, thumbnails, subject labels, face locations and facial expression estimates. PixSort stores preferences, ratings, selections, collections, reviews and their history. Predictions may be wrong. Avoid using them to identify people or decide their rights.
+
+Storage
+Installed copies use Data, Cache and Backup under %LOCALAPPDATA%\PixSort. If Data is absent on first launch, known records from the adjacent 选片数据 directory are copied and originals are preserved. Portable builds use 选片数据 beside the executable with thumbs and Backup inside. The first daily snapshot of an existing catalog is kept for up to seven automatic snapshots. Manage manual and pre-restore backups yourself. Backups contain unencrypted local records and exclude original photos. Uninstalling leaves data and backups intact.
+
+Your choices
+Use More actions to open the data folder, back up and restore. Clearing previews leaves review history intact. To erase local records, exit PixSort, save anything you need and remove the above data, caches, old records, backups and separate exports. Keep original photos safe. Check CSV files, reports, originals and screenshots before sharing. Manage access to synced drives, network shares and shared computers separately.
+
+Feedback
+Contact ZA.Corleone through the official release page. Redact names, paths, locations and faces before posting. Private photos are not required.

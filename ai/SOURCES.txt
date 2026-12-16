@@ -1,0 +1,17 @@
+Offline visual analysis components
+OpenAI CLIP ViT-B/32 (MIT), ONNX int8 image encoder from Xenova.
+https://github.com/openai/CLIP
+https://huggingface.co/Xenova/clip-vit-base-patch32/tree/main/onnx
+tags.npy is a fixed table of normalized text embeddings for the built-in prompts.
+YuNet 2023mar (MIT)
+https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet
+MobileFaceNet 2022july facial expression recognition (Apache 2.0)
+Copyright (C) 2022 Shenzhen Institute of Artificial Intelligence and Robotics for Society.
+https://github.com/opencv/opencv_zoo/tree/main/models/facial_expression_recognition
+ONNX Runtime CPU 1.22.1 (MIT)
+https://github.com/microsoft/onnxruntime
+See adjacent license files and ThirdPartyNotices.txt.
+
+NanoDet (Apache 2.0, see NanoDet-LICENSE.txt), OpenCV Zoo
+https://huggingface.co/opencv/object_detection_nanodet/tree/5bfd47077350a726ad440dd7bd1e1e35e8ebcfb2
+object_detection_nanodet_2022nov.onnx SHA256 4b82da9944b88577175ee23a459dce2e26e6e4be573def65b1055dc2d9720186

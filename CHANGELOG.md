@@ -1,0 +1,26 @@
+# 择影 PixSort 1.0.0 · 2026-12-16
+
+原创代码与文档采用 [MIT 许可证](LICENSE)，品牌和 Logo 权利另行保留。
+
+首个正式编号。内部测试版使用过更高的版本号，1.0.0 可接续 1.8.1 的选片记录。
+升级前请关闭程序并备份原片和「选片数据」。
+
+- 使用择影 PixSort 标识，标题栏按屏幕缩放绘制图标和文字。
+- 界面与 CSV 选片清单、TXT 使用说明可独立选择简体中文或英文。
+- 支持本地照片分析、相似分组、人工调整、半星评分、精选分类和复制导出。
+- 新一轮选片会先保存图库，再刷新列表。评分文件损坏时保留原文件，暂停写入。
+- 默认安装语言文件无效时回退到中文。应用和安装程序统一使用 1.0.0。
+
+- HEIC 改用 pi-heif 只读解码。旧安装包升级时仅清理哈希匹配的旧组件。
+- 安装版迁移到当前用户目录，便携版保留原路径。增加自动备份、手动备份、恢复和失败回滚。
+- 新增中英文许可、隐私说明及第三方声明。
+
+## English
+
+The first numbered release follows internal build 1.8.1. Back up your photos
+and the adjacent 选片数据 folder first. Existing catalogs remain compatible.
+
+This release includes a scalable header, independent display and report
+languages, offline analysis, similar photo groups, half-star ratings and
+collection exports. Starting a new round preserves the current selection
+if saving fails. Unreadable ratings are protected from overwriting.
