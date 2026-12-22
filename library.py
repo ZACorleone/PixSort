@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,
-    QListWidget,QListWidgetItem,QCheckBox,QPushButton,QAbstractItemView,QGridLayout,QSpinBox)
+    QListWidget,QListWidgetItem,QCheckBox,QPushButton,QAbstractItemView)
 
 ALL='全部精选图片'
 UNFILED='未分类'

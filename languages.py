@@ -1,6 +1,5 @@
 """Display and generated file languages are separate from the stored photo model."""
 import json
-from pathlib import Path
 from PySide6.QtCore import QLibraryInfo, QTranslator
 from strings_en import EN, GUIDES
 

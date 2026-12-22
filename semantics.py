@@ -143,9 +143,9 @@ def short_note(i):
     if m.get('clip',0)>.14:extra=5
     elif i.get('comparison'):return text[0]+i['comparison']
     elif i.get('count',0)>1:extra=2
-    elif '人物' in genres(i):
-        if '城市风光' in genres(i) and body.get('tone',0)<-32:extra=3
-        elif '建筑' in genres(i) and body.get('area',1)<.08:extra=4
+    elif '人物' in (labels:=genres(i)):
+        if '城市风光' in labels and body.get('tone',0)<-32:extra=3
+        elif '建筑' in labels and body.get('area',1)<.08:extra=4
         elif body.get('tone',0)<-32:extra=3
         elif body.get('area',1)<.12:extra=4
         else:extra=2 if m.get('edge',0)>.04 else 1

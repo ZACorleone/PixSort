@@ -94,7 +94,9 @@ def components(unique):
             # Low contrast alone is insufficient evidence for a match.
             flat=(~textured)&(dist<.001)&(np.abs(norm[a,None]-norm[b])<.05)&((corr>.90)|((norm[a,None]<.02)&(norm[b]<.02)))
             links=(ratio<.12)&((textured&(strong|burst))|flat)
-            links&=np.arange(start,a.stop)[:,None]>np.arange(off,b.stop)
+            # Columns span two row blocks. Only the overlapping tail needs masking.
+            if start<b.stop:
+                links[:,start-off:]&=np.arange(start,a.stop)[:,None]>np.arange(start,b.stop)
             for r in np.flatnonzero(links.any(axis=1)):
                 k=root(start+int(r))
                 for j in np.flatnonzero(links[r]):

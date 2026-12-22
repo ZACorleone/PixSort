@@ -1,6 +1,7 @@
 """CLIP image encoder. An on-demand subprocess owns all inference resources.
 No network, image paths, temporary previews or persistent image embeddings.
 """
+from contextlib import closing
 from pathlib import Path
 import struct,hashlib,json,os,sys,subprocess
 ROOT=Path(__file__).resolve().parent/'ai'
@@ -34,7 +35,8 @@ class Encoder:
         self.run=ort.RunOptions()
         def load_face(name,sha):
             path=ROOT/name
-            if hashlib.sha256(path.read_bytes()).hexdigest()!=sha:raise ValueError(name+' 校验失败')
+            with path.open('rb') as f:
+                if hashlib.file_digest(f,'sha256').hexdigest()!=sha:raise ValueError(name+' 校验失败')
             net=ort.InferenceSession(options,str(path),True,False)
             net.initialize_session(['CPUExecutionProvider'],[{}],set())
             return net
@@ -46,6 +48,12 @@ class Encoder:
         assert self.text.shape==(sum(map(len,self.tags.values())),512)
         self.center=np.array([.48145466,.4578275,.40821073],dtype='f')
         self.scale=np.array([.26862954,.26130258,.27577711],dtype='f')
+        self.figure_center=np.array([103.53,116.28,123.675],dtype='f')
+        self.figure_scale=np.array([57.375,57.12,58.395],dtype='f')
+        self.bins=np.arange(8)
+        self.body_outputs=[m.name for m in self.body.outputs_meta]
+        self.layers=[stem+'_'+str(stride) for stem in ('cls','obj','bbox','kps') for stride in (8,16,32)]
+        self.standard=np.array([[38.295,51.696],[73.532,51.501],[56.025,71.737],[41.549,92.366],[70.73,92.204]])
     def encode(self,pixels):
         import numpy as np
         x=np.frombuffer(pixels,dtype=np.uint8).reshape(SIDE,SIDE,3).astype('f')/255.
@@ -56,12 +64,14 @@ class Encoder:
         # Decode only the most convincing person. Match heads by stride, not output order.
         import numpy as np
         from PIL import Image
-        im=Image.frombytes('RGB',(640,640),pixels).resize((416,416),Image.Resampling.BILINEAR)
-        x=np.asarray(im,dtype='f')
-        x-=np.array([103.53,116.28,123.675],dtype='f')
-        x/=np.array([57.375,57.12,58.395],dtype='f')
+        with closing(Image.frombytes('RGB',(640,640),pixels)) as source:
+            with closing(source.resize((416,416),Image.Resampling.BILINEAR)) as im:
+                rgb416=np.asarray(im)
+        x=rgb416.astype('f')
+        x-=self.figure_center
+        x/=self.figure_scale
         x=np.ascontiguousarray(x.transpose(2,0,1)[None])
-        out=self.body.run([m.name for m in self.body.outputs_meta],{'input.1':x},self.run)
+        out=self.body.run(self.body_outputs,{'input.1':x},self.run)
         layers={(a.shape[1],a.shape[2]):a[0] for a in out}
         w,h=416*min(1,aspect),416*min(1,1/aspect)
         best={}
@@ -73,7 +83,7 @@ class Encoder:
             stride=416//size
             v=layers[size*size,32][idx].reshape(4,8)
             e=np.exp(v-v.max(1,keepdims=True))
-            l,t,r,b=(e@np.arange(8))/e.sum(axis=1)*stride
+            l,t,r,b=(e@self.bins)/e.sum(axis=1)*stride
             row,col=divmod(idx,size)
             x0=(col+.5)*stride-.5-(416-w)/2
             y0=(row+.5)*stride-.5-(416-h)/2
@@ -88,7 +98,7 @@ class Encoder:
             cx,cy=best['point']
             l,t,r,b=best.pop('bounds')
             def region(x1,y1,x2,y2):
-                return np.asarray(im)[max(0,int(208+h*(y1-.5))):int(208+h*(y2-.5)),
+                return rgb416[max(0,int(208+h*(y1-.5))):int(208+h*(y2-.5)),
                                       max(0,int(208+w*(x1-.5))):int(208+w*(x2-.5))]
             core=region((l+cx)/2,(t+cy)/2,(r+cx)/2,(b+cy)/2)
             if core.size:
@@ -106,18 +116,19 @@ class Encoder:
         if not hit and kind=='有人' and agree and gap>=.009 and score>=.205:
             # A silhouette on the edge of a wide shot may disappear at 416px.
             from PIL import Image
-            im=Image.frombytes('RGB',(640,640),pixels)
-            w,h=640*min(1,aspect),640*min(1,1/aspect)
-            for x,y in ((0,0),(288,0),(0,288),(288,288)):
-                tile=im.crop((x,y,x+352,y+352)).resize((640,640),Image.Resampling.BILINEAR)
-                candidate=self.figure(tile.tobytes(),1)
-                if candidate.get('score',0)<.55:continue
-                u,v=candidate.pop('point')
-                cx,cy=.5+(x+u*352-320)/w,.5+(y+v*352-320)/h
-                if not (0<cx<1 and 0<cy<1):continue
-                candidate.update(area=round(candidate['area']*352**2/(w*h),4),
-                                 zone='左侧' if cx<.37 else '右侧' if cx>.63 else '中部')
-                return candidate
+            with closing(Image.frombytes('RGB',(640,640),pixels)) as im:
+                w,h=640*min(1,aspect),640*min(1,1/aspect)
+                for x,y in ((0,0),(288,0),(0,288),(288,288)):
+                    with closing(im.crop((x,y,x+352,y+352))) as crop:
+                        with closing(crop.resize((640,640),Image.Resampling.BILINEAR)) as tile:
+                            candidate=self.figure(tile.tobytes(),1)
+                    if candidate.get('score',0)<.55:continue
+                    u,v=candidate.pop('point')
+                    cx,cy=.5+(x+u*352-320)/w,.5+(y+v*352-320)/h
+                    if not (0<cx<1 and 0<cy<1):continue
+                    candidate.update(area=round(candidate['area']*352**2/(w*h),4),
+                                     zone='左侧' if cx<.37 else '右侧' if cx>.63 else '中部')
+                    return candidate
         if not hit:return {}
         cx,cy=hit.pop('point')
         if hit['area']<.05 and hit['score']<.55:
@@ -125,8 +136,10 @@ class Encoder:
             x=320+(cx-.5)*640*min(1,aspect)
             y=320+(cy-.5)*640*min(1,1/aspect)
             half=112 if hit['area']<.006 else 192
-            tile=Image.frombytes('RGB',(640,640),pixels).crop((round(x)-half,round(y)-half,round(x)+half,round(y)+half))
-            check=self.figure(tile.resize((640,640),Image.Resampling.BILINEAR).tobytes(),1)
+            box=(round(x)-half,round(y)-half,round(x)+half,round(y)+half)
+            with closing(Image.frombytes('RGB',(640,640),pixels)) as im, closing(im.crop(box)) as tile:
+                with closing(tile.resize((640,640),Image.Resampling.BILINEAR)) as resized:
+                    check=self.figure(resized.tobytes(),1)
             if check and max(abs(a-.5) for a in check['point'])<.15:
                 hit['confirm']=check['score']
         return hit
@@ -136,8 +149,7 @@ class Encoder:
         from PIL import Image
         rgb=np.frombuffer(pixels,dtype=np.uint8).reshape(640,640,3)
         x=np.ascontiguousarray(rgb[:,:,::-1].transpose(2,0,1)[None],dtype='f')
-        layers=[stem+'_'+str(stride) for stem in ('cls','obj','bbox','kps') for stride in (8,16,32)]
-        outs=self.detector.run(layers,{'input':x},self.run)
+        outs=self.detector.run(self.layers,{'input':x},self.run)
         candidates=[];self.face_seen=False
         for n,stride in enumerate((8,16,32)):
             scores=np.sqrt(np.maximum(0,outs[n]*outs[n+3])).ravel()
@@ -159,7 +171,7 @@ class Encoder:
         if not candidates:return ''
         # Estimate a similarity transform from the five detected landmarks.
         points=max(candidates,key=lambda x:x[0])[1]
-        standard=np.array([[38.295,51.696],[73.532,51.501],[56.025,71.737],[41.549,92.366],[70.73,92.204]])
+        standard=self.standard
         a=standard-standard.mean(0);b=points-points.mean(0)
         mult=(a*b).sum()/(a*a).sum()
         rot=(a[:,0]*b[:,1]-a[:,1]*b[:,0]).sum()/(a*a).sum()
@@ -167,8 +179,9 @@ class Encoder:
         bias=points.mean(0)-mat@standard.mean(0)
         if np.sqrt(((standard@mat.T+bias-points)**2).mean())>max(4,mult*6):return '表情待确认'
         transform=tuple(np.column_stack((mat,bias)).ravel())
-        crop=Image.fromarray(rgb).transform((112,112),Image.Transform.AFFINE,transform,Image.Resampling.BILINEAR)
-        data=np.ascontiguousarray((np.asarray(crop,dtype='f')/127.5-1).transpose(2,0,1)[None])
+        with closing(Image.fromarray(rgb)) as im:
+            with closing(im.transform((112,112),Image.Transform.AFFINE,transform,Image.Resampling.BILINEAR)) as crop:
+                data=np.ascontiguousarray((np.asarray(crop,dtype='f')/127.5-1).transpose(2,0,1)[None])
         logits=self.emotions.run(['label'],{'data':data},self.run)[0][0]
         prob=np.exp(logits-logits.max());prob/=prob.sum()
         if prob.max()<.70 or np.std(data)<.16:return '表情待确认'
@@ -248,14 +261,20 @@ class Session:
                 if self.receive().get('ready')!=VERSION:raise RuntimeError('模型版本不匹配')
             # Compare the whole composition and a centered crop, in sequence.
             ratio=max(im.size)/min(im.size)
-            frames=[im.resize((SIDE,SIDE),Image.Resampling.BICUBIC)]
-            if ratio>1.15:frames.append(ImageOps.fit(im,(SIDE,SIDE),Image.Resampling.BICUBIC))
             pipe=self.process.stdin
-            pipe.write(str(len(frames)).encode('ascii'))
-            for frame in frames:pipe.write((frame if frame.mode=='RGB' else frame.convert('RGB')).tobytes())
-            face=ImageOps.pad(im,(640,640),method=Image.Resampling.BILINEAR,color=(0,0,0))
+            def write_frame(frame):
+                if frame.mode=='RGB':pipe.write(frame.tobytes())
+                else:
+                    with closing(frame.convert('RGB')) as rgb:pipe.write(rgb.tobytes())
+            pipe.write(b'2' if ratio>1.15 else b'1')
+            with closing(im.resize((SIDE,SIDE),Image.Resampling.BICUBIC)) as frame:
+                write_frame(frame)
+            if ratio>1.15:
+                with closing(ImageOps.fit(im,(SIDE,SIDE),Image.Resampling.BICUBIC)) as frame:
+                    write_frame(frame)
             pipe.write(struct.pack('<f',im.width/im.height))
-            pipe.write((face if face.mode=='RGB' else face.convert('RGB')).tobytes())
+            with closing(ImageOps.pad(im,(640,640),method=Image.Resampling.BILINEAR,color=(0,0,0))) as face:
+                write_frame(face)
             pipe.flush()
             return True
         except Exception as e:

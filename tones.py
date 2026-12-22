@@ -1,9 +1,10 @@
 """Histogram statistics of the current decoded image; never kept in the catalog."""
 from languages import tr
-from typography import text_font
-from PySide6.QtCore import Qt,Signal,QRectF,QPointF,QEvent
+from studio import current
+from typography import mono_font
+from PySide6.QtCore import Qt,Signal,QRectF,QPointF
 from PySide6.QtGui import (QImage,QPainter,QColor,QPen,QPolygonF,QPainterPath,
-                           QLinearGradient,QFont)
+                           QLinearGradient)
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QDialog,QLabel,
                                 QPushButton,QButtonGroup,QToolTip)
 
@@ -33,11 +34,15 @@ def measure(img):
         r,g,b=(pixels[...,k] for k in order)
         n+=r.size
         # Integer approximation to the same 0.299 / 0.587 / 0.114 luma used in scoring.
-        y=(r.astype(np.uint16)*77+g.astype(np.uint16)*150+b.astype(np.uint16)*29+128)>>8
+        y=np.multiply(r,77,dtype=np.uint16)
+        y+=np.multiply(g,150,dtype=np.uint16)
+        y+=np.multiply(b,29,dtype=np.uint16)
+        y+=128
+        y>>=8
         for k,v in enumerate((r,g,b,y)):
             counts[k]+=np.bincount(v.ravel(),minlength=256)
-        for k,end in enumerate((0,255)):
-            ends[k]+=int(np.count_nonzero((r==end)|(g==end)|(b==end)))
+        ends[0]+=int(np.count_nonzero(np.minimum(np.minimum(r,g),b)==0))
+        ends[1]+=int(np.count_nonzero(np.maximum(np.maximum(r,g),b)==255))
     return dict(bins=counts.tolist(),ends=ends,n=n,size=(w,h))
 
 def percent(count,total):
@@ -45,16 +50,18 @@ def percent(count,total):
     if count*10000<total:return '<0.01%'
     return f'{100*count/total:.2f}%'
 
-COLORS=('#ff6865','#62d990','#699efe','#dddddf')
+COLORS_SCOPE=('#d58074','#93ae80','#8598bf','#eeece6')
+COLORS_TEXT_LIGHT=('#c43232','#485f36','#48446a','#443f36')
+COLORS_TEXT_DARK=('#ff6e6e','#aaca96','#bfb7e0','#eeece6')
+
 def triangle_color(mask):
-    return ('#55575c','#ff493e','#4bd574','#ffdc4e','#538fff','#e16deb','#45d5d5','#eeeeee')[mask]
+    return ('#55575c','#df7564','#91b87e','#dec99e','#8b99bc','#c88eb6','#87abaf','#eeeeee')[mask]
 
 class Plot(QWidget):
     enlarged=Signal()
     def __init__(self):
         super().__init__()
         self.stats=None
-        from studio import current
         self.dark=current().dark
         self.mode='RGB'
         self.level=None
@@ -82,14 +89,29 @@ class Plot(QWidget):
         a=self.area()
         w=self.width()
         p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(a,QColor('#333539'))
-        p.setPen(QPen(QColor('#484a4e'),.8))
+        c=current()
+        frame=QPainterPath()
+        frame.addRect(QRectF(a))
+        p.setPen(QPen(QColor(255,255,255,26) if c.dark else QColor(25,24,22,50),1))
+        p.save()
+        p.setClipPath(frame)
+        p.fillRect(a,QColor(c.scope))
+        p.setPen(QPen(QColor(235,226,205,28),1,Qt.DashLine))
         for frac in (.25,.5,.75):
             x=a.x()+frac*a.width()
             p.drawLine(QPointF(x,a.top()),QPointF(x,a.bottom()))
+        p.setPen(QPen(QColor(235,226,205,18),1,Qt.DashLine))
+        y=a.center().y()
+        p.drawLine(QPointF(a.left(),y),QPointF(a.right(),y))
+        p.setPen(QPen(QColor(235,226,205,52),1))
+        for val in (0,64,128,192,255):
+            x=a.left()+val/255*a.width()
+            p.drawLine(QPointF(x,a.bottom()-4),QPointF(x,a.bottom()))
         if not self.stats or not self.stats['n']:
             p.setPen(QColor('#c6c8ca'))
             p.drawText(a,Qt.AlignCenter,tr('暂无影调数据') if self.stats else tr('正在读取影调…'))
+            p.restore()
+            p.drawPath(frame)
             return
         bins=self.stats['bins']
         total=self.stats['n']
@@ -98,68 +120,80 @@ class Plot(QWidget):
         mx=max(max(bins[c]) for c in ids)
         def path(values):
             line=QPainterPath()
-            line.moveTo(a.left(),a.bottom())
             for x,v in enumerate(values):
                 yy=a.bottom()-(v/mx)**.5*(a.height()-8)
-                if x==0:line.lineTo(a.left(),yy)
+                if x==0:line.moveTo(a.left(),yy)
                 line.lineTo(a.left()+(x+.5)*a.width()/256,yy)
             line.lineTo(a.right(),yy)
-            line.lineTo(a.right(),a.bottom())
-            line.closeSubpath()
             return line
+        def fill(curve,color):
+            region=QPainterPath(curve)
+            region.lineTo(a.bottomRight())
+            region.lineTo(a.bottomLeft())
+            region.closeSubpath()
+            p.fillPath(region,color)
         mono=QLinearGradient(a.left(),0,a.right(),0)
-        mono.setColorAt(0,QColor('#85878a'))
-        mono.setColorAt(1,QColor('#f2f2f3'))
+        mono.setColorAt(0,QColor('#807a6e'))
+        mono.setColorAt(1,QColor('#f5f2ea'))
         if len(ids)==3:
             p.save()
             p.setCompositionMode(QPainter.CompositionMode_Plus)
-            for k,color in enumerate(('#cc1010','#0fb01a','#0730c6')):
-                p.fillPath(path(bins[k]),QColor(color))
+            for k,color in enumerate(('#aa433c','#397c47','#384b97')):
+                fill(path(bins[k]),QColor(color))
             p.restore()
-            p.fillPath(path(map(min,zip(*bins[:3]))),mono)
+            fill(path(map(min,zip(*bins[:3]))),mono)
         else:
             k=ids[0]
-            p.fillPath(path(bins[k]),mono if k==3 else QColor(COLORS[k]))
-        p.setPen(QPen(QColor('#090a0b'),1.2))
+            curve=path(bins[k])
+            color=QColor(COLORS_SCOPE[k])
+            color.setAlpha(195)
+            fill(curve,color)
+            p.strokePath(curve,QPen(QColor(COLORS_SCOPE[k]),1.25))
+        p.restore()
         p.setBrush(Qt.NoBrush)
-        p.drawRect(a)
-        p.setFont(text_font(12))
+        p.drawPath(frame)
+        p.setFont(mono_font(12))
         for val in (0,64,128,192,255):
             x=max(0,min(w-32,round(val/255*a.width())-16))
-            p.setPen(QColor('#babfc6' if getattr(self,'dark',False) else '#62655d'))
+            p.setPen(QColor(c.faint))
             align=Qt.AlignLeft if val==0 else Qt.AlignRight if val==255 else Qt.AlignCenter
             p.drawText(QRectF(x,a.bottom()+1,32,17),align|Qt.AlignVCenter,str(val))
         for k,title in enumerate((tr('暗部'),tr('高光'))):
             cnt,mask=self.edge(k)
             x=w-22 if k else 2
-            p.setPen(QPen(QColor('#070809'),1))
-            p.setBrush(QColor('#181a1d'))
-            p.drawRect(QRectF(x,2,20,18))
+            p.setPen(QPen(QColor(255,255,255,28),1))
+            p.setBrush(QColor('#141412'))
+            p.drawRoundedRect(QRectF(x,2,20,18),3,3)
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(triangle_color(mask)))
             p.drawPolygon(QPolygonF([QPointF(x+3,17),QPointF(x+10,5),QPointF(x+17,17)]))
-            p.setPen(QColor('#babfc6' if getattr(self,'dark',False) else '#55574f'))
+            p.setPen(QColor(c.mute))
             p.drawText(QRectF(0,a.bottom()+19,w,20),(Qt.AlignRight if k else Qt.AlignLeft)|Qt.AlignVCenter,
                        title+'  '+percent(cnt,total))
         if self.level is not None:
             x=a.x()+(self.level+.5)*a.width()/256
-            p.setPen(QPen(QColor('#fafafa'),1,Qt.DashLine))
+            p.setPen(QPen(QColor(c.brass),1,Qt.DashLine))
             p.drawLine(QPointF(x,a.top()),QPointF(x,a.bottom()))
-            p.setPen(QColor('#babfc6' if getattr(self,'dark',False) else '#ab4028'))
+            y=getattr(self,"cursor_y",a.center().y())
+            p.drawLine(QPointF(a.left(),y),QPointF(a.right(),y))
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(c.accent))
+            p.drawEllipse(QPointF(x,a.top()+1),2.2,2.2)
+            p.setPen(QColor(c.accent))
             p.drawText(QRectF(0,a.bottom()+19,w,20),Qt.AlignCenter,f'{self.level}')
         if self.pixel is not None:
-            p.setPen(Qt.NoPen)
+            p.setPen(QPen(QColor(c.line_strong),1))
             p.setBrush(QColor(*self.pixel[:3]))
             p.drawRoundedRect(QRectF(0,self.height()-20,15,15),3,3)
         if self.pixel is None and self.level is None:
-            p.setPen(QColor('#babfc6' if getattr(self,'dark',False) else '#55574f'))
+            p.setPen(QColor(c.mute))
             p.drawText(QRectF(0,self.height()-24,w,22),Qt.AlignLeft|Qt.AlignVCenter,tr('悬停照片取色  ·  悬停图表查看占比'))
         else:
             margin=20 if self.pixel is not None else 0
             width=(w-margin)/4
             for k,title in enumerate('RGBY'):
                 val=str(self.pixel[k]) if self.pixel is not None else percent(bins[k][self.level],total)
-                p.setPen(QColor(COLORS[k]))
+                p.setPen(QColor((COLORS_TEXT_DARK if c.dark else COLORS_TEXT_LIGHT)[k]))
                 p.drawText(QRectF(margin+k*width,self.height()-24,width,22),Qt.AlignCenter,title+' '+val)
 
     def mouseMoveEvent(self,e):
@@ -168,6 +202,7 @@ class Plot(QWidget):
         self.pixel=None
         self.level=None
         if a.contains(pos) and self.stats and self.stats['n']:
+            self.cursor_y=pos.y()
             self.level=max(0,min(255,int((pos.x()-a.x())*256/a.width())))
             if pos.y()<21 and (pos.x()<23 or pos.x()>self.width()-23):
                 k=int(pos.x()>self.width()/2)
@@ -191,7 +226,7 @@ class Histogram(QWidget):
         layout.setSpacing(6)
         top=QHBoxLayout()
         top.setSpacing(3)
-        name=QLabel(tr('直方图'))
+        name=QLabel(tr('直方图'),objectName='headline')
         top.addWidget(name)
         top.addStretch()
         self.group=QButtonGroup(self)
@@ -202,7 +237,7 @@ class Histogram(QWidget):
             b.setCursor(Qt.PointingHandCursor)
             b.setCheckable(True)
             b.setFixedSize((41,44,25,25,25)[i],24)
-            b.setStyleSheet('QPushButton{padding:0;border:none;border-radius:3px;font-size:13px}')
+            b.setStyleSheet('QPushButton{padding:0;border:1px solid transparent;border-radius:1px;font-size:12px} QPushButton:checked{background:palette(highlight);color:palette(highlighted-text)}')
             self.group.addButton(b)
             self.buttons[mode]=b
             top.addWidget(b)
@@ -211,7 +246,7 @@ class Histogram(QWidget):
         if not large:
             more=QPushButton('↗')
             more.setFixedSize(24,24)
-            more.setStyleSheet('padding:0;border-radius:4px')
+            more.setStyleSheet('padding:0;border-radius:1px')
             more.setCursor(Qt.PointingHandCursor)
             more.setToolTip(tr('放大直方图'))
             more.clicked.connect(self.expand)

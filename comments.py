@@ -6,14 +6,15 @@ def critique(i,levels,delta,spread,peers,distinct,flat):
     z=m['zone']
     tone=m['local']-m['rest']
     theme,layout,moment,light,view,tech=levels
-    human='人物' in S.genres(i)
+    labels=S.genres(i)
+    human='人物' in labels
     body=(i.get('ai') or {}).get('body',{})
     face,story,_,style=S.cues(i,True)
     where=body.get('zone','')
     portrait=human and where and (body['score']>=.4 or body.get('confirm',0)>.43)
-    scenery=any(n.endswith('风光') for n in S.genres(i))
+    scenery=any(n.endswith('风光') for n in labels)
     contrast=body.get('tone',0)
-    if portrait and '城市风光' in S.genres(i) and contrast<-32:
+    if portrait and '城市风光' in labels and contrast<-32:
         intro=f'{where}的剪影与明亮的城市背景分得很开，人物的姿态比表情更引人注意。'
     elif portrait and body['area']<.08 and contrast<-32:
         intro=(f'{where}的人影在亮处衬托下很清楚。' if not scenery else f'沿着景色看到{where}，才留意到那道深色的人影。')
@@ -66,7 +67,7 @@ def critique(i,levels,delta,spread,peers,distinct,flat):
     elif m['span']<.32:color='明暗靠得很近，画面显得柔和，细微的层次也容易混在一起。'
     elif m['layers']>.19:color='亮处和暗处各占了一定分量，即使缩小看，层次依然分明。'
     else:color=f'{z}和周围亮度接近，画面的节奏主要来自细小的明暗变化。'
-    if portrait and '建筑' in S.genres(i) and body['area']<.08:
+    if portrait and '建筑' in labels and body['area']<.08:
         viewpoint='把人和建筑放在一起，空间有多大就有了参照。'
     elif peers and spread>.30:viewpoint='和同组相比，明暗块面的位置变化很大，这张有不同的观看顺序。'
     elif peers and spread<.1:viewpoint='同组几张的空间布局接近，单靠取景不太容易把这张认出来。'

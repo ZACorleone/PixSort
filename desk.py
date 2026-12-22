@@ -7,11 +7,9 @@ from PySide6.QtWidgets import *
 from PySide6.QtGui import *
 from PySide6.QtCore import *
 import assessment as A
-import semantics as S
 import judging as J
 import ratings
-from brand import symbol
-from paper import Choice
+from paper import Choice,InkButton
 from viewer import Viewer
 from tones import Histogram
 from thumbnails import ThumbReader
@@ -52,7 +50,7 @@ def label(text='',name='',shrink=False):
     return w
 
 def button(text,fn,name='',tip=''):
-    w=QPushButton(text)
+    w=(InkButton if name=='primary' else QPushButton)(text)
     w.setAutoDefault(False)
     w.setObjectName(name)
     w.setCursor(Qt.PointingHandCursor)
@@ -99,12 +97,15 @@ class Photo(Viewer):
             rect=self.target(self.frame[0])
             with QPainter(self) as p:
                 p.scale(1/self.devicePixelRatioF(),1/self.devicePixelRatioF())
-                p.setPen(QPen(QColor(255,255,255,165),1))
-                for t in (1/3,2/3):
-                    x=rect.x()+rect.width()*t
-                    y=rect.y()+rect.height()*t
-                    p.drawLine(QLineF(x,rect.top(),x,rect.bottom()))
-                    p.drawLine(QLineF(rect.left(),y,rect.right(),y))
+                p.setRenderHint(QPainter.Antialiasing)
+                xs=[rect.x()+rect.width()*t for t in (1/3,2/3)]
+                ys=[rect.y()+rect.height()*t for t in (1/3,2/3)]
+                for pen in (QPen(QColor(0,0,0,80),2),QPen(QColor(245,242,234,175),1)):
+                    p.setPen(pen)
+                    for x in xs:
+                        p.drawLine(QLineF(x,rect.top(),x,rect.bottom()))
+                        for y in ys:p.drawEllipse(QPointF(x,y),3.5,3.5)
+                    for y in ys:p.drawLine(QLineF(rect.left(),y,rect.right(),y))
 
 class Strip(QWidget):
     """Load only visible thumbnails, with a single worker and a shared cache."""
@@ -154,8 +155,10 @@ class Strip(QWidget):
         if self.closed:return
         d=self.desk
         g=d.main.grid
+        c=studio.current()
+        contrast=QColor(c.bg)
         with QPainter(self) as p:
-            p.setRenderHints(QPainter.SmoothPixmapTransform|QPainter.Antialiasing)
+            p.setRenderHints(QPainter.SmoothPixmapTransform|QPainter.Antialiasing|QPainter.TextAntialiasing)
             p.setFont(text_font(13))
             for j in range(self.offset,min(g.count(),self.offset+1+self.width()//self.pitch)):
                 item=g.item(j)
@@ -163,7 +166,11 @@ class Strip(QWidget):
                 rec=d.main.data[path]
                 r=QRect((j-self.offset)*self.pitch+3,6,self.pitch-10,self.height()-10)
                 pm=QPixmapCache.find(rec['hash'])
-                p.fillRect(r,QColor('#292c30' if d.dark else '#e6e4da'))
+                frame=QPainterPath()
+                frame.addRect(QRectF(r))
+                p.save()
+                p.setClipPath(frame)
+                p.fillRect(r,QColor(c.canvas))
                 if pm is not None:
                     src=QRect(QPoint(),r.size().scaled(pm.size(),Qt.KeepAspectRatio))
                     src.moveCenter(pm.rect().center())
@@ -172,24 +179,35 @@ class Strip(QWidget):
                     self.busy=True
                     self.worker.task=(0,j,path,rec['hash'],QSize(360,320))
                     self.worker.start()
+                if j not in d.pair:
+                    p.fillRect(r,QColor(9,9,8,95) if d.dark else QColor(245,242,234,72))
+                p.restore()
                 if j in d.pair:
                     side=d.pair.index(j)
-                    color=QColor(d.accent if side or not d.compare else '#f6f5f0' if d.dark else '#282a26')
-                    p.setPen(QPen(color,2))
+                    color=QColor(c.accent if side or not d.compare else c.compare_a)
+                    p.setPen(QPen(color,1.5))
+                    p.setBrush(Qt.NoBrush)
+                    p.drawRect(r.adjusted(-2,-2,2,2))
                     if d.compare:
-                        p.drawLine(r.left(),2,r.right(),2)
-                        badge=QRect(r.x()+5,r.y()+5,21,21)
-                        p.fillRect(badge,color)
-                        p.setPen(QColor('#171818' if d.dark else 'white'))
+                        badge=QRect(r.x()+4,r.y()+4,20,20)
+                        p.setPen(Qt.NoPen)
+                        p.setBrush(color)
+                        p.drawRect(badge)
+                        p.setPen(contrast if side else QColor(c.bg))
                         p.drawText(badge,Qt.AlignCenter,'AB'[side])
-                    else:
-                        p.setBrush(Qt.NoBrush)
-                        p.drawRoundedRect(r.adjusted(-2,-2,2,2),5,5)
+                else:
+                    p.setPen(QColor(c.line))
+                    p.setBrush(Qt.NoBrush)
+                    p.drawPath(frame)
                 if item.isSelected() or (rec.get('best') and not d.compare):
                     checked=item.isSelected()
                     badge=QRect(r.right()-24 if checked else r.x()+4,r.y()+4,20,20)
-                    p.fillRect(badge,QColor(d.ink if checked else '#131c1b'))
-                    p.setPen(QColor(d.bg if checked else d.accent))
+                    p.setPen(Qt.NoPen)
+                    fill=QColor(c.accent if checked else c.badge_bg)
+                    if not checked:fill.setAlpha(225)
+                    p.setBrush(fill)
+                    p.drawRect(badge)
+                    p.setPen(contrast if checked else QColor(c.star))
                     p.drawText(badge,Qt.AlignCenter,'✓' if checked else tr('荐'))
 
 class Pane:
@@ -217,7 +235,7 @@ class Pane:
                               tr('参考片保持固定，点击交换位置可更换参考片') if not side else tr('用方向键或下方底片更换候选片'))
             if not side:self.title.setIcon(studio.icon('lock',studio.current().mute))
             self.title.setCheckable(True)
-            self.layout=line(line(label('AB'[side],'letter'),self.title,self.file),self.photo,
+            self.layout=line(line(label('AB'[side],'letterB' if side else 'letterA'),self.title,self.file),self.photo,
                              line(self.stars,self.score,1,self.scale,self.check),vertical=True,gap=10)
             self.layout.setStretch(1,1)
             self.layout.itemAt(0).layout().setStretch(2,1)
@@ -273,7 +291,7 @@ class Desk(WorkspaceWindow,QDialog):
         self.next_mode='grid'
         self.library=main.page==2
         c=studio.Colors(self.dark)
-        self.bg=c.bg if self.compare else c.canvas
+        self.bg=c.canvas
         self.ink=c.ink
         self.accent=c.accent
         self.setWindowTitle(tr('择影  ·  ')+(tr('对比') if self.compare else tr('单张')))
@@ -286,6 +304,7 @@ class Desk(WorkspaceWindow,QDialog):
         self.strip=Strip(self)
         self.count=label('','muted')
         self.position=label('','position')
+        self.position.setProperty('mono',True)
         self.add=button(tr('返回精选库') if self.library else tr('加入精选库'),self.accept if self.library else self.collect,'primary')
         self.minus=button('−',lambda:self.current().adjust(-1),'step',tr('缩小 1 个百分点'))
         self.plus=button('＋',lambda:self.current().adjust(1),'step',tr('放大 1 个百分点'))
@@ -333,7 +352,7 @@ class Desk(WorkspaceWindow,QDialog):
     def rate(self,value):
         self.panes[self.active].rate(value)
     def comparison(self):
-        pair=line(*(p.layout for p in self.panes),gap=26)
+        pair=line(*(p.layout for p in self.panes),gap=20)
         for j in range(2):pair.setStretch(j,1)
         self.linked=button(tr('同步缩放'),self.toggle_link,'sync',tr('同时缩放和拖动两张照片'))
         self.linked.setCheckable(True)
@@ -344,7 +363,7 @@ class Desk(WorkspaceWindow,QDialog):
         tools=line(self.position,button('←',lambda:self.step(-1)),button('→',lambda:self.step(1)),1,
                    swap,self.linked,self.minus,self.fit,self.plus,1,self.count,self.add,
                    pad=(0,12,0,4))
-        work=line(pair,frame(tools,'order'),self.strip,vertical=True,gap=12,pad=(30,18,30,20))
+        work=line(pair,frame(tools,'order'),self.strip,vertical=True,gap=12,pad=(24,16,24,18))
         work.setStretch(0,1)
         return frame(work)
     def mirror(self,source,width):
@@ -360,8 +379,8 @@ class Desk(WorkspaceWindow,QDialog):
         p=self.panes[0]
         m=self.main
         self.zoom=button('—',self.enter_zoom,'',tr('输入精确百分比'))
+        self.zoom.setProperty('mono',True)
         self.zoom.setFixedWidth(68)
-        self.fit.setToolTip(tr('适应窗口 · 双击照片或按 Z 查看原始像素'))
         self.zoom_slider=slider(0,1600,0,tr('缩放比例'))
         self.zoom_slider.setMaximumWidth(152)
         self.zoom_slider.setMinimumWidth(42)
@@ -386,9 +405,7 @@ class Desk(WorkspaceWindow,QDialog):
         for b in (back,forward):b.setFixedSize(32,32)
         stage=line(back,p.photo,forward,pad=(16,0,16,0))
         stage.setStretch(1,1)
-        for b in (back,forward):
-            b.setStyleSheet('background:'+studio.current().bg+';')
-        self.badge=label(tr('推荐'),'tag')
+        self.badge=label(tr('推荐'),'badgePill')
         meta=line(p.check,p.file,self.badge,1,p.stars,1,self.position,pad=(12,4,20,6))
         meta.setStretch(1,2)
         meta.setStretch(5,3)
@@ -419,6 +436,7 @@ class Desk(WorkspaceWindow,QDialog):
         p.photo.capture.connect(self.capture.display)
         self.status=label('','muted',True)
         self.ext=label('','muted')
+        self.ext.setProperty('mono',True)
         p.photo.status.connect(self.status.setText)
         def group(*items):
             return frame(line(*items,vertical=True,gap=7,pad=(14,10,14,10)),'group')
@@ -434,9 +452,10 @@ class Desk(WorkspaceWindow,QDialog):
             bar=QProgressBar()
             bar.setTextVisible(False)
             bar.setRange(0,4*A.WEIGHTS[j])
-            bar.setFixedHeight(5)
+            bar.setFixedHeight(2)
             val=label()
-            scores.addWidget(label(tr(name)),j,0)
+            val.setProperty('mono',True)
+            scores.addWidget(label(tr(name),'field'),j,0)
             scores.addWidget(bar,j,1)
             scores.addWidget(val,j,2,Qt.AlignRight)
             self.parts.append((bar,val))
@@ -445,14 +464,14 @@ class Desk(WorkspaceWindow,QDialog):
         score=group(line(label(tr('作品评分'),'headline'),1,self.details),
                     line(self.total,self.subject),scores)
         self.points=label()
+        self.points.setProperty('mono',True)
         threshold=slider(0,100,self.main.points.value(),tr('选片严格度'))
         threshold.setTracking(False)
         threshold.sliderMoved.connect(lambda n:self.points.setText(tr('{0} 分').format(n)))
         threshold.valueChanged.connect(lambda n:self.modify(self.main.points.setValue,n))
-        rules=group(label(tr('推荐条件'),'headline'),line(label(tr('严格度')),threshold,self.points),
-                    line(label(tr('相似组推荐上限')),1,self.mirror(self.main.cap,134)))
+        rules=group(label(tr('推荐条件'),'headline'),line(label(tr('严格度'),'muted'),threshold,self.points),
+                    line(label(tr('相似组推荐上限'),'muted'),1,self.mirror(self.main.cap,134)))
         panel=frame(line(frame(line(self.hist,pad=(14,10,14,10))),capture,score,rules,1,vertical=True,gap=0),'panel')
-        panel.setAutoFillBackground(False)
         rules.setVisible(not self.library)
         scroll=self.sidebar=QScrollArea()
         scroll.setWidgetResizable(True)
@@ -486,7 +505,7 @@ class Desk(WorkspaceWindow,QDialog):
             except OSError:size=''
             self.ext.setText(path.suffix[1:].upper()+size)
         self.total.setText(tr(A.text(rec)))
-        self.total.setStyleSheet('font-size:18px' if len(tr(A.text(rec)))>7 else '')
+        self.total.setStyleSheet('font-size:18px;font-style:normal' if len(tr(A.text(rec)))>7 else '')
         self.subject.setText(self.subject.fontMetrics().elidedText(genre_title(rec),Qt.ElideRight,145))
         self.subject.setToolTip(genre_title(rec))
         self.details.setToolTip(notes.short_note(rec))

@@ -1,12 +1,18 @@
 """Personal ratings in half-star units, independent of analysis and selection."""
 from languages import tr
-from typography import text_font
+from typography import mono_font
+from functools import lru_cache
 import hashlib, math, os, json
 from PySide6.QtCore import Qt,QPointF,QRectF,QRect,Signal
-from PySide6.QtGui import QPainter,QPainterPath,QPen,QColor,QFont
+from PySide6.QtGui import QPainter,QPainterPath,QPen,QColor
 from PySide6.QtWidgets import QWidget
 
 TIP='我的评分  ·  左半颗加半星，右半颗给整星，× 清除评分'
+
+@lru_cache(maxsize=8192)
+def _hash_key(path,file_hash):
+    ident=os.path.normcase(path)+'\0'+file_hash
+    return hashlib.sha256(ident.encode('utf8')).hexdigest()
 
 class Ratings:
     def __init__(self, folder):
@@ -26,10 +32,10 @@ class Ratings:
     @staticmethod
     def key(item):
         # Different copies can be rated separately. Replaced files start unrated.
-        ident=os.path.normcase(item['path'])+'\0'+item['hash']
-        return hashlib.sha256(ident.encode('utf8')).hexdigest()
+        return _hash_key(item['path'],item['hash'])
 
     def get(self,item):
+        if not self.values:return 0
         return self.values.get(self.key(item),0)
 
     def set(self,item,value):
@@ -66,7 +72,7 @@ def star_path():
     path=QPainterPath()
     for j in range(10):
         angle=math.pi*j/5-math.pi/2
-        radius=1 if j%2==0 else .47
+        radius=1 if j%2==0 else .415
         point=QPointF(radius*math.cos(angle),radius*math.sin(angle))
         if j:path.lineTo(point)
         else:path.moveTo(point)
@@ -78,26 +84,34 @@ STAR=star_path()
 def draw(p,rect,cell,value,hover=None,accent=None):
     p.save()
     p.setRenderHint(QPainter.Antialiasing)
-    gold=QColor(accent or ('#a33e29' if hover is not None else '#22241f'))
+    from studio import current
+    c=current()
+    star_color=QColor(c.accent if hover is not None and hover>0 else c.star)
     shown=value if hover is None or hover==0 else hover
     for j in range(5):
         p.save()
         p.translate(rect.left()+(j+.5)*cell,rect.top()+rect.height()/2+.5)
-        p.scale(min(cell*.36,10),min(cell*.36,10))
-        p.fillPath(STAR,QColor('#535655' if accent else '#cfd0c9'))
+        p.scale(min(cell*.37,10),min(cell*.37,10))
+        p.fillPath(STAR,QColor(c.star_empty))
         if shown>2*j:
             if shown==2*j+1:p.setClipRect(QRectF(-1.1,-1.1,1.1,2.2),Qt.IntersectClip)
-            p.fillPath(STAR,gold)
+            p.fillPath(STAR,star_color)
         p.restore()
-    p.setFont(text_font(13))
-    p.setPen(gold if shown else QColor('#acb1b8' if accent else '#65665f'))
+    p.setFont(mono_font(12))
+    p.setPen(star_color if shown else QColor(c.faint))
     p.drawText(rect.adjusted(cell*5+6,0,-22,0),Qt.AlignLeft|Qt.AlignVCenter,
                f'{shown/2:.1f}' if shown else tr('未评'))
     if value:
         x,y=rect.right()-11,rect.center().y()
-        p.setPen(QPen(QColor('#ed6646' if hover==0 else '#adb2b8' if accent else '#64655e'),1.6))
-        p.drawLine(x-4,y-4,x+4,y+4)
-        p.drawLine(x-4,y+4,x+4,y-4)
+        if hover==0:
+            halo=QColor(c.danger)
+            halo.setAlpha(38)
+            p.setPen(Qt.NoPen)
+            p.setBrush(halo)
+            p.drawEllipse(QPointF(x,y),8.5,8.5)
+        p.setPen(QPen(QColor(c.danger if hover==0 else c.faint),1.5,Qt.SolidLine,Qt.RoundCap))
+        p.drawLine(QPointF(x-3.5,y-3.5),QPointF(x+3.5,y+3.5))
+        p.drawLine(QPointF(x-3.5,y+3.5),QPointF(x+3.5,y-3.5))
     p.restore()
 
 class StarBar(QWidget):

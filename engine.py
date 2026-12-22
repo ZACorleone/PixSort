@@ -2,6 +2,7 @@ from languages import tr
 import os, io, hashlib, shutil, math
 from pathlib import Path
 import base64, struct
+from contextlib import closing
 from functools import lru_cache
 
 # Single-threaded thumbnail analysis never needs a BLAS worker pool.
@@ -74,17 +75,22 @@ def read(path,size,info=None):
 
 def analyse(im):
     import numpy as np
-    rgb=np.asarray(im.resize((144,144)),dtype='f')/255
-    y=rgb@np.array([.299,.587,.114],dtype='f')
+    with closing(im.resize((144,144))) as preview:
+        rgb=np.asarray(preview,dtype='f')/255
+    y=rgb@A._observation_constants()[0]
     metrics=A.observe(im,rgb,y)
     hist=np.histogram(y,bins=48,range=(0,1))[0]
-    small=np.array(im.resize((16,16)).convert('L'),dtype='f').ravel()/255
+    with closing(im.resize((16,16))) as thumb, closing(thumb.convert('L')) as gray:
+        small=np.array(gray,dtype='f').ravel()/255
+    with closing(im.resize((4,4))) as tile:
+        colors=np.array(tile,dtype='f').ravel()/255/4
     feature=np.concatenate([(small-small.mean())/max(.08,small.std())/16,
-        np.array(im.resize((4,4)),dtype='f').ravel()/255/4,[math.log(im.width/im.height)]])
+        colors,[math.log(im.width/im.height)]])
     return metrics,hist.tolist(),packed(feature)
 
 def enrich(item,vision,im=None,checked=False,defer=False):
     if item.get('pending') or vision is None or vision.error or item.get('ai',{}).get('version')==V.VERSION:return
+    owned=im is None
     try:
         if im is None:
             if not checked and digest(item['path'])!=item['hash']:return
@@ -95,6 +101,8 @@ def enrich(item,vision,im=None,checked=False,defer=False):
         ai=vision.analyze(im)
         if ai:item.update(ai=ai,evaluated=A.stamp())
     except (OSError,ValueError,RuntimeError):return
+    finally:
+        if owned and im is not None:im.close()
 
 def inspect(path,cache,known=None,task=None,vision=None,defer=False):
     im=None
@@ -103,21 +111,24 @@ def inspect(path,cache,known=None,task=None,vision=None,defer=False):
     task=task or A.TASK
     key=(h,path.suffix.casefold())
     old=(known or {}).get(key,{})
-    if 'metrics' in old and not old.get('pending') and old.get('task')==task:
-        # Copies can arrive while the previous frame is still being scored.
-        if defer and vision is not None and old is vision.pending:vision.flush()
-        if defer and old['path']==str(path) and old.get('ai',{}).get('version')==V.VERSION:
-            return old
-        result={k:old[k] for k in ('metrics','hist','feature','kind','camera','taken','render','evaluated')}
-    else:
-        result=metadata(path)
-        render={}
-        im=read(path,min(4096,task['target']),render)
-        metrics,hist,feature=analyse(im)
-        result.update(metrics=metrics,hist=hist,feature=feature,render=render,evaluated=A.stamp())
-    result.update(path=str(path),hash=h,task=task)
-    if old.get('ai',{}).get('version')==V.VERSION:result['ai']=old['ai']
-    enrich(result,vision,im,checked=True,defer=defer)
+    try:
+        if 'metrics' in old and not old.get('pending') and old.get('task')==task:
+            # Copies can arrive while the previous frame is still being scored.
+            if defer and vision is not None and old is vision.pending:vision.flush()
+            if defer and old['path']==str(path) and old.get('ai',{}).get('version')==V.VERSION:
+                return old
+            result={k:old[k] for k in ('metrics','hist','feature','kind','camera','taken','render','evaluated')}
+        else:
+            result=metadata(path)
+            render={}
+            im=read(path,min(4096,task['target']),render)
+            metrics,hist,feature=analyse(im)
+            result.update(metrics=metrics,hist=hist,feature=feature,render=render,evaluated=A.stamp())
+        result.update(path=str(path),hash=h,task=task)
+        if old.get('ai',{}).get('version')==V.VERSION:result['ai']=old['ai']
+        enrich(result,vision,im,checked=True,defer=defer)
+    finally:
+        if im is not None:im.close()
     if not defer:A.compare([[result]])
     if known is not None:known[key]=result
     return result

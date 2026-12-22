@@ -1,4 +1,4 @@
-择影 PixSort 1.0.0 · 第三方组件 / Third-party components
+择影 PixSort 1.1.0 · 第三方组件 / Third-party components
 
 原创部分的使用条款不限制第三方许可。安装版附带 licenses 目录，模型声明位于 _internal/ai。与安装包一起提供的 PixSort-1.0.0-Library-Sources.zip 收录下列 LGPL 组件的上游源码、版本、来源和校验值。允许按各许可替换、重新链接和调试库。退出程序后先备份 _internal，再使用相同架构、兼容接口和相同文件名的库替换对应文件。不要覆盖照片或图库。重新运行应用验证，必要时还原原库。
 
@@ -20,3 +20,5 @@ https://www.libraw.org/download
 • Python 3.12 (PSF), Pillow, PyYAML and PyInstaller with its bootloader exception. See notices in licenses. NumPy and bundled component terms are in _internal/numpy-2.5.5.dist-info/licenses. Inno Setup terms are in licenses/InnoSetup.txt.
 
 • Local inference uses CLIP ViT-B/32 and its Xenova ONNX conversion (MIT), YuNet (MIT), MobileFaceNet facial expression recognition (Apache 2.0), NanoDet (Apache 2.0) and ONNX Runtime 1.22.1 (MIT). See _internal/ai/SOURCES.txt, ThirdPartyNotices.txt and adjacent license files for attribution and upstream sources.
+
+• 内置静态字体 / Bundled static fonts — Inter, Instrument Serif, Cormorant Garamond, IBM Plex Mono. SIL OFL 1.1，详见 / See _internal/fonts/OFL.txt.

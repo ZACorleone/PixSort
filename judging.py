@@ -4,21 +4,20 @@ from pathlib import Path
 import json
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap,QImage
-from PySide6.QtWidgets import (QDialog,QLabel,QWidget,QSpinBox,QComboBox,QVBoxLayout,
-    QHBoxLayout,QGridLayout,QLineEdit,QPushButton,QCheckBox,QTabWidget,QPlainTextEdit,
-    QFormLayout,QScrollArea,QListWidget,QAbstractItemView)
+from PySide6.QtWidgets import (QDialog,QLabel,QWidget,QComboBox,QVBoxLayout,
+    QHBoxLayout,QGridLayout,QLineEdit,QPushButton,QTabWidget,QPlainTextEdit,
+    QFormLayout,QScrollArea)
 import assessment as A
 import commentary_en as notes
 from languages import genre_title
-from paper import Choice,Number
+from paper import Choice,Number,InkButton,DiamondCheckBox
 
-STYLE='QSpinBox,QPlainTextEdit,QComboBox,QLineEdit {padding:4px 6px}'
 def label(text,style='muted'):
     w=QLabel(text);w.setTextFormat(Qt.PlainText);w.setObjectName(style);w.setWordWrap(True)
     return w
 
 def button(title,fn,main=False):
-    b=QPushButton(title);b.setAutoDefault(False);b.clicked.connect(fn)
+    b=(InkButton if main else QPushButton)(title);b.setAutoDefault(False);b.clicked.connect(fn)
     if main:b.setObjectName('primary')
     return b
 
@@ -37,15 +36,18 @@ def archive(root,records,event):
 def picture(w,i):
     import engine
     try:
-        im=engine.read(i['path'],900)
-        frame=QImage(im.tobytes(),im.width,im.height,im.width*3,QImage.Format_RGB888)
+        with engine.read(i['path'],900) as im:
+            width,h=im.size
+            raw=im.tobytes()
+        frame=QImage(raw,width,h,width*3,QImage.Format_RGB888)
         w.setPixmap(QPixmap.fromImage(frame).scaled(368,260,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+        del frame,raw
     except Exception:w.setText(tr('无法读取原片'))
 
 class Review(QDialog):
     def __init__(self,parent,item):
         super().__init__(parent)
-        self.setStyleSheet(STYLE);self.setWindowTitle(tr('评分依据与复评 · ')+Path(item['path']).name)
+        self.setWindowTitle(tr('评分依据与复评 · ')+Path(item['path']).name)
         self.resize(880,746);self.setMinimumSize(730,490)
         self.i=item;self.main=parent.main;self.original=item.get('review',{})
         self.auto=item['auto_levels'];self.reset_requested=False
@@ -57,7 +59,8 @@ class Review(QDialog):
         sheet=QWidget();sheet.setObjectName('sheet')
         scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(sheet)
         self.tabs.addTab(scroll,tr('六项评分'))
-        grid=QGridLayout(sheet);grid.setColumnStretch(2,1);grid.setVerticalSpacing(5)
+        grid=QGridLayout(sheet);grid.setColumnStretch(2,1);grid.setContentsMargins(14,12,14,12)
+        grid.setHorizontalSpacing(10);grid.setVerticalSpacing(6)
         self.fields=[];self.reasons=[];self.types=[];self.help=[]
         self.initial_reasons=self.original.get('reasons',item['auto_reasons'])
         for k,(name,weight) in enumerate(zip(A.NAMES,A.WEIGHTS)):
@@ -91,9 +94,11 @@ class Review(QDialog):
         layout.addWidget(self.other)
         self.pair_note=label('','tag');layout.addWidget(self.pair_note)
         pics=QHBoxLayout();layout.addLayout(pics,1);self.pics=[QLabel(),QLabel()]
-        for pic in self.pics:pic.setAlignment(Qt.AlignCenter);pics.addWidget(pic,1)
+        for pic in self.pics:
+            pic.setObjectName('previewBox');pic.setMinimumSize(180,140)
+            pic.setAlignment(Qt.AlignCenter);pics.addWidget(pic,1)
         self.comparison=label('');layout.addWidget(self.comparison)
-        self.pick=QCheckBox(tr('同组同档并列时优先保留左图，请在下方写明复评理由'))
+        self.pick=DiamondCheckBox(tr('同组同档并列时优先保留左图，请在下方写明复评理由'))
         self.pick.setChecked(bool(self.original.get('pick')));self.pick.setEnabled(bool(item['tied'] or self.pick.isChecked()))
         layout.addWidget(self.pick)
         self.history=QPlainTextEdit();self.history.setReadOnly(True);self.tabs.addTab(self.history,tr('评分记录'))
@@ -105,7 +110,7 @@ class Review(QDialog):
         self.other.currentIndexChanged.connect(self.pair)
         self.note=QLineEdit();self.note.setPlaceholderText(tr('改分依据或复评结论。调整档位时请同时修改对应分项的理由。'))
         outer.addWidget(self.note)
-        self.error=label('','tag');self.error.hide();outer.addWidget(self.error)
+        self.error=label('','danger');self.error.hide();outer.addWidget(self.error)
         row=QHBoxLayout();outer.addLayout(row)
         row.addWidget(button(tr('恢复自动档'),self.reset));row.addWidget(label(tr('0 档表示严重失效，待评表示证据不足。')),1)
         row.addWidget(button(tr('取消'),self.reject));row.addWidget(button(tr('保存评审'),self.accept,True))

@@ -1,8 +1,8 @@
 """Offline single-frame judging. Units are quarter points; None is not zero."""
 from datetime import datetime
-from pathlib import Path
+from functools import cache
+from comments import critique,compare_note
 import base64
-import math
 import semantics as S
 
 RULE='离线摄影评分 v1.0'
@@ -72,11 +72,19 @@ def near_frames(item,items):
         return (not same,abs(i['score_units']-item['score_units']),rank_key(i,same))
     return sorted([i for i in items if not i['dup'] and close(item,i)],key=key)
 
+@cache
+def _observation_constants():
+    import numpy as np
+    yy,xx=np.mgrid[:12,:12]
+    border=(xx==0)|(xx==11)|(yy==0)|(yy==11)
+    return np.array([.299,.587,.114],dtype='f'),yy,xx,border
+
 def observe(im,rgb=None,y=None):
     """Measurements at the declared render size, no saliency-based claims of semantics."""
     import numpy as np
     if rgb is None:rgb=np.asarray(im.resize((144,144)),dtype='f')/255
-    if y is None:y=rgb@np.array([.299,.587,.114],dtype='f')
+    luma,yy,xx,border=_observation_constants()
+    if y is None:y=rgb@luma
     def pool(z):
         return z.reshape(12,12,12,12,*z.shape[2:]).mean((1,3))
     def smooth(z):
@@ -88,10 +96,8 @@ def observe(im,rgb=None,y=None):
     color=np.linalg.norm(chroma-chroma.mean((0,1)),axis=2)
     sal=smooth(.45*abs(lum-lum.mean())+.55*color+abs(lum-smooth(lum))+2.4*edge)
     mass=np.maximum(sal-.74*sal.mean(),0)**2
-    yy,xx=np.mgrid[:12,:12]
     py,px=np.unravel_index(sal.argmax(),sal.shape)
     area=(xx-px)**2+(yy-py)**2<=6
-    border=(xx==0)|(xx==11)|(yy==0)|(yy==11)
     weights=mass/(mass.sum()+1e-9)
     name=('左上','上方','右上','左侧','中心','右侧','左下','下方','右下')[int(py//4*3+px//4)]
     p,q=np.percentile(y,[2,98])
@@ -117,7 +123,7 @@ def step(value,thresholds):
     return sum(value>=cut for cut in thresholds)
 
 def automatic(i,local_delta,spread,peers,distinct=""):
-    m=i['metrics'];zone=m['zone'];render=i['render']
+    m=i['metrics'];render=i['render']
     task=i['task'];target=task['target'];span=m['span']
     flat=span<.035 and m['texture']<.003 and m['color']<.02
     sep=m['isolation'];focus=m['focus'];rim=m['rim']
@@ -140,7 +146,6 @@ def automatic(i,local_delta,spread,peers,distinct=""):
         tech=None
     elif short:tech=min(2,tech)
     levels=[theme,layout,moment,light,view,tech]
-    from comments import critique
     types=[3,3,2 if peers else 3,3,2 if peers else 3,4 if tech is None else 0]
     reasons=critique(i,levels,local_delta,spread,peers,distinct,flat)
     S.boost(i,levels,reasons,types,local_delta,distinct)
@@ -156,7 +161,6 @@ def compare(cluster):
         delta=np.abs(a-a.mean(0))
         for i,lo,sp in zip(heads,np.partition(delta,-12,axis=1)[:,-12:].mean(1),np.linalg.norm(delta,axis=1)):
             differences[i['hash']]=(float(lo),float(sp))
-    from comments import compare_note
     # Compute group reference once. Exact duplicates get one vote.
     baseline={k:sum(row['metrics'][k] for row in heads)/len(heads) for k in ('local','rest','span','rim','sharp')} if len(heads)>1 else {}
     for files in cluster:

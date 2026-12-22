@@ -1,117 +1,161 @@
 """One type scale, ink palette and set of line icons for every workspace."""
 from languages import tr
-from PySide6.QtCore import Qt,QRectF,QPointF,QSize
+from PySide6.QtCore import Qt,QRectF,QPointF,QSize,QVariantAnimation,QEasingCurve,QEvent
 from PySide6.QtGui import QPen,QPainter,QColor,QPixmap,QIcon,QPalette,QPolygonF
-from PySide6.QtWidgets import QApplication,QPushButton,QWidget,QFrame,QHBoxLayout,QLabel
-from typography import text_font,css_families,CHAT_FONTS
-from art import Mark
+from PySide6.QtWidgets import QApplication,QPushButton,QWidget,QFrame,QHBoxLayout
+from typography import text_font,css_families,CHAT_FONTS,TITLE_SERIF_FONTS,SERIF_FONTS,SCORE_SERIF_FONTS,MONO_FONTS
+from brand import Mark
 
 class Colors:
     def __init__(self,dark=False):
         self.dark=dark
         def tone(light,night):return night if dark else light
-        self.bg=tone('#f7f7f4','#171819')
-        self.panel=tone('#f0f0ec','#1d1f20')
-        self.canvas=tone('#e9e9e5','#101112')
-        self.ink=tone('#212321','#e9e9e6')
-        self.mute=tone('#666962','#b3b5b2')
-        self.faint=tone('#9c9f99','#757976')
-        self.line=tone('#dadbd5','#353739')
-        self.soft=tone('#e6e7e1','#2d3031')
-        self.accent=tone('#a84125','#f0916f')
-        self.select=tone('#ede3db','#422f28')
-        self.hover=tone('#393c38','#d6d7d3')
+        self.bg=tone('#f5f2ea','#0e0e0d')
+        self.panel=tone('#ece8de','#141412')
+        self.canvas=tone('#e4dfd3','#090908')
+        self.ink=tone('#23211e','#eeece6')
+        self.ink_soft=tone('#4a4740','#bebbb2')
+        self.mute=tone('#78746b','#8a877e')
+        self.faint=tone('#b8b3a7','#4e4c46')
+        self.line=tone('#dcd6c8','#242320')
+        self.line_strong=tone('#c2b9a5','#3a3833')
+        self.soft=tone('#e7e2d5','#1b1a18')
+        self.card=tone('#faf8f2','#191917')
+        self.elev=tone('#fdfbf7','#1f1f1c')
+        self.seg_rail=tone('#e5e0d4','#111110')
+        self.accent=tone('#8a6f3e','#dec99e')
+        self.brass=tone('#8c7448','#c8b48a')
+        self.accent_soft=tone('#ece4d4','#26231c')
+        self.select=tone('#ede7da','#22201b')
+        self.hover=tone('#2a2824','#dcd8ce')
+        self.star=tone('#8c7448','#c8b48a')
+        self.star_empty=tone('#d8d2c4','#312f2a')
+        self.scope=tone('#131311','#090908')
+        self.badge_bg=tone('#191816','#141412')
+        self.danger=tone('#a63d33','#d4685c')
+        self.compare_a=tone('#191816','#e6e3db')
+
+_PALETTES=(Colors(False),Colors(True))
 
 def current():
-    return Colors(bool(QApplication.instance().property('night')))
+    return _PALETTES[bool(QApplication.instance().property('night'))]
 
 def theme(app,dark=False):
-    c=Colors(dark)
+    c=_PALETTES[bool(dark)]
     app.setProperty('night',dark)
     pal=app.style().standardPalette()
     for role,color in ((QPalette.Window,c.bg),(QPalette.Base,c.bg),(QPalette.Button,c.panel),
-                       (QPalette.Text,c.ink),(QPalette.WindowText,c.ink),(QPalette.ButtonText,c.ink),
-                       (QPalette.Highlight,c.ink),(QPalette.HighlightedText,c.bg),(QPalette.PlaceholderText,c.mute)):
+                       (QPalette.Text,c.ink_soft),(QPalette.WindowText,c.ink_soft),(QPalette.ButtonText,c.ink),
+                       (QPalette.Highlight,c.accent),(QPalette.HighlightedText,'#0e0e0d' if dark else '#faf8f2'),(QPalette.PlaceholderText,c.mute)):
         pal.setColor(role,QColor(color))
     app.setPalette(pal)
-    app.setFont(text_font(14))
+    app.setFont(text_font(13))
     app.setStyleSheet(f"""
-    * {{font-family:{css_families(CHAT_FONTS)};font-size:14px;font-weight:normal;color:{c.ink};selection-color:{c.bg};selection-background-color:{c.ink}}}
-    QWidget#root,QDialog,QMessageBox,QInputDialog,QWidget#sheet,QFrame#desk {{background:{c.bg}}}
-    QLabel#brand {{font-size:17px;letter-spacing:1px}}
-    QLabel#title {{font-size:26px}}
-    QLabel#headline,QLabel#caption {{font-size:16px}}
-    QLabel#total {{font-size:29px}}
-    QLabel#muted,QLabel#field,QLabel#detail {{font-size:13px;color:{c.mute}}}
-    QLabel#tag,QPushButton#link {{color:{c.accent}}}
-    QLabel#filename,QLabel#position {{font-size:14px}}
-    QLabel#letter {{font-size:21px;color:{c.accent}}}
-    QFrame#top {{background:{c.bg};border-bottom:1px solid {c.line}}}
-    QFrame#rail {{background:{c.panel};border-left:1px solid {c.line}}}
-    QFrame#left {{background:{c.panel};border-right:1px solid {c.line}}}
-    QFrame#group,QFrame#order,QFrame#film {{border-top:1px solid {c.line}}}
-    QFrame#rule {{background:{c.line}}}
-    QPushButton {{border:1px solid transparent;border-radius:4px;padding:7px 10px;color:{c.mute};background:transparent}}
-    QPushButton:hover,QPushButton:pressed,QPushButton:checked {{background:{c.soft};color:{c.ink}}}
-    QPushButton:focus {{border-color:{c.faint}}}
-    QPushButton:disabled,QComboBox:disabled {{color:{c.faint}}}
-    QPushButton#primary {{background:{c.ink};color:{c.bg};padding:9px 18px;border:none}}
-    QPushButton#primary:hover {{background:{c.hover}}}
-    QPushButton#primary:disabled {{background:{c.soft};color:{c.mute}}}
-    QPushButton#nav {{border:0;border-bottom:2px solid transparent;border-radius:0;font-size:14px;padding:8px 4px 6px}}
-    QPushButton#nav:hover {{background:transparent;color:{c.accent}}}
-    QPushButton#nav:checked {{color:{c.ink};border-bottom:2px solid {c.accent};background:transparent}}
-    QFrame#switch {{background:{c.panel};border-radius:6px;border:1px solid {c.line}}}
-    QPushButton#mode,QPushButton#current {{padding:3px 10px;border:none}}
-    QPushButton#current {{color:{c.ink};background:{c.bg}}}
-    QPushButton#tool {{padding:6px;border:none}}
-    QPushButton#captionButton,QPushButton#closeButton {{font-family:"Segoe MDL2 Assets";font-size:10px;color:{c.ink};border:none;border-radius:0;padding:0}}
-    QPushButton#closeButton:hover {{background:#c42b1c;color:white}}
-    QPushButton#closeButton:pressed {{background:#a82316;color:white}}
-    QPushButton#step {{font-size:17px;padding:3px 5px}}
-    QPushButton#prev {{border-radius:16px;font-size:21px;padding:0}}
-    QPushButton#pick:checked,QPushButton#pane:checked,QPushButton#sync:checked {{background:transparent;color:{c.accent}}}
-    QPushButton#pick:hover,QPushButton#pane:hover,QPushButton#sync:hover {{background:{c.soft}}}
-    QComboBox,QLineEdit,QSpinBox,QPlainTextEdit {{padding:6px 8px;background:{c.bg};border:1px solid {c.line};border-radius:4px}}
-    QComboBox:hover,QSpinBox:hover,QComboBox:focus,QSpinBox:focus,QLineEdit:focus {{border-color:{c.faint}}}
-    QComboBox#inline {{padding:5px 3px;background:transparent;border-color:transparent}}
-    QComboBox#inline:hover {{background:{c.soft}}}
-    QComboBox::drop-down {{border:0;width:21px}}
-    QSpinBox::up-button,QSpinBox::down-button {{border:0;width:18px;background:{c.soft}}}
-    QComboBox QAbstractItemView,QMenu,QToolTip {{background:{c.bg};color:{c.ink};border:1px solid {c.line};selection-background-color:{c.soft};selection-color:{c.ink};padding:4px}}
-    QMenu::item {{padding:7px 20px}}
-    QMenu::item:selected {{background:{c.soft}}}
-    QPushButton::menu-indicator {{width:0}}
-    QScrollArea,QListWidget {{border:0;outline:0;background:transparent}}
-    QListWidget::item {{padding:9px 7px}}
-    QListWidget::item:selected {{background:{c.soft};color:{c.ink}}}
-    QListWidget::indicator {{width:15px;height:15px;border:1px solid {c.faint};border-radius:3px}}
-    QListWidget::indicator:checked {{background:{c.ink};border:3px solid {c.soft}}}
-    QProgressBar {{background:{c.line};border:0;border-radius:2px;height:4px}}
-    QProgressBar::chunk {{background:{c.ink};border-radius:2px}}
-    QSlider::groove:horizontal {{height:3px;background:{c.line}}}
-    QSlider::sub-page:horizontal {{background:{c.ink}}}
-    QSlider::handle:horizontal {{width:12px;margin:-5px 0;border-radius:6px;background:{c.ink}}}
-    QScrollBar:vertical {{width:7px;background:transparent}}
-    QScrollBar::handle:vertical {{background:{c.faint};min-height:32px;border-radius:3px}}
-    QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {{height:0}}
-    QTabWidget::pane {{border:1px solid {c.line}}}
-    QTabBar::tab {{background:{c.bg};padding:8px 14px;color:{c.mute};border-bottom:2px solid transparent}}
-    QTabBar::tab:selected {{color:{c.ink};border-color:{c.accent}}}
+    * {{font-family: {css_families(CHAT_FONTS)}; font-size: 13px; font-weight: normal; color: {c.ink_soft}; selection-color: {'#faf8f2' if not dark else '#0e0e0d'}; selection-background-color: {c.accent}; }}
+    QWidget#root, QDialog, QMessageBox, QInputDialog, QWidget#sheet, QFrame#desk {{background: {c.bg}; }}
+    QLabel#brand {{font-family: {css_families(SERIF_FONTS)}; font-size: 18px; letter-spacing: 0.4px; color: {c.ink}; }}
+    QLabel#title {{font-family: {css_families(SERIF_FONTS)}; font-size: 25px; color: {c.ink}; }}
+    QLabel#headline, QLabel#caption {{font-family: {css_families(TITLE_SERIF_FONTS)}; font-size: 14px; color: {c.ink}; letter-spacing: 0.6px; }}
+    QLabel#total {{font-family: {css_families(SCORE_SERIF_FONTS)}; font-size: 34px; font-style: italic; color: {c.accent}; }}
+    QLabel#muted, QLabel#field, QLabel#detail {{font-size: 12px; color: {c.mute}; }}
+    QLabel#tag, QPushButton#link {{color: {c.accent}; }}
+    QLabel#danger {{font-size: 13px; color: {c.danger}; }}
+    QLabel#pill, QLabel#badgePill {{font-size: 12px; color: {c.accent}; background: {c.accent_soft}; border: 1px solid {c.brass}; border-radius: 0; padding: 1px 7px; }}
+    QLabel[mono="true"], QPushButton[mono="true"], QLabel#filename, QLabel#position {{font-family: {css_families(MONO_FONTS)}; font-size: 12px; color: {c.ink_soft}; }}
+    QSpinBox, QSpinBox QLineEdit {{font-family: {css_families(MONO_FONTS)}; font-size: 13px; color: {c.ink_soft}; }}
+    QLabel#filename, QLabel#position {{font-size: 13px; color: {c.ink}; }}
+    QLabel#letterA {{font-size: 15px; color: {c.bg}; background: {c.compare_a}; border-radius: 3px; padding: 2px 8px; }}
+    QLabel#letterB, QLabel#letter {{font-size: 15px; color: {'#faf8f2' if not dark else '#0e0e0d'}; background: {c.accent}; border-radius: 3px; padding: 2px 8px; }}
+    QLabel#previewBox {{background: {c.canvas}; border: 1px solid {c.line}; border-radius: 2px; padding: 6px; }}
+    QFrame#top {{background: {c.bg}; border-bottom: 1px solid {c.line}; }}
+    QFrame#rail {{background: {c.panel}; border-left: 1px solid {c.line}; }}
+    QFrame#left {{background: {c.panel}; border-right: 1px solid {c.line}; }}
+    QFrame#group, QFrame#order, QFrame#film {{border-top: 1px solid {c.line}; }}
+    QFrame#order, QFrame#film {{background: {c.bg}; }}
+    QFrame#rule {{background: {c.line}; }}
+    QPushButton {{border: 1px solid transparent; border-radius: 2px; padding: 6px 10px; color: {c.mute}; background: transparent; }}
+    QPushButton:hover, QPushButton:pressed, QPushButton:checked {{background: {c.soft}; color: {c.ink}; }}
+    QPushButton:focus {{border-color: {c.accent}; }}
+    QPushButton:disabled, QComboBox:disabled {{color: {c.faint}; }}
+    QPushButton#primary {{background: {c.ink}; color: {c.bg}; padding: 8px 18px; border: 1px solid {c.ink}; border-radius: 2px; }}
+    QPushButton#primary:hover {{background: {c.hover}; border-color: {c.hover}; }}
+    QPushButton#primary:disabled {{background: {c.soft}; border-color: {c.line}; color: {c.faint}; }}
+    QPushButton#nav {{border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-size: 13px; padding: 8px 4px 6px; color: {c.mute}; }}
+    QPushButton#nav:hover {{background: transparent; color: {c.ink}; }}
+    QPushButton#nav:checked {{color: {c.ink}; border-bottom: 1.5px solid {c.brass}; background: transparent; }}
+    QPushButton#mode, QPushButton#current {{font-size: 13px; color: {c.mute}; padding: 3px 10px; border: 1px solid transparent; background: transparent; }}
+    QPushButton#mode:hover, QPushButton#current {{color: {c.ink}; background: transparent; }}
+    QPushButton#tool {{padding: 6px; border: 1px solid transparent; border-radius: 2px; }}
+    QPushButton#tool:hover {{background: {c.soft}; border-color: {c.line}; }}
+    QPushButton#tool:checked {{background: {c.select}; border-color: {c.accent}; color: {c.accent}; }}
+    QPushButton#captionButton, QPushButton#closeButton {{font-family: "Segoe MDL2 Assets"; font-size: 10px; color: {c.ink}; border: none; border-radius: 0; padding: 0; }}
+    QPushButton#closeButton:hover {{background: #c42b1c; color: white; }}
+    QPushButton#closeButton:pressed {{background: #a82316; color: white; }}
+    QPushButton#step {{font-size: 17px; padding: 3px 5px; }}
+    QPushButton#prev {{border-radius: 2px; font-size: 19px; padding: 0; border: 1px solid {c.line}; background: {c.card}; color: {c.ink}; }}
+    QPushButton#prev:hover {{background: {c.select}; border-color: {c.accent}; color: {c.accent}; }}
+    QPushButton#pick:checked, QPushButton#pane:checked, QPushButton#sync:checked {{background: {c.accent_soft}; border-color: {c.accent}; color: {c.accent}; }}
+    QPushButton#pick:hover, QPushButton#pane:hover, QPushButton#sync:hover {{background: {c.soft}; color: {c.ink}; }}
+    QPushButton#link {{border: none; padding: 3px 6px; border-radius: 3px; }}
+    QPushButton#link:hover {{background: {c.accent_soft}; color: {c.accent}; }}
+    QComboBox, QLineEdit, QSpinBox, QPlainTextEdit {{padding: 6px 8px; background: {c.card}; border: 1px solid {c.line}; border-radius: 0; color: {c.ink_soft}; }}
+    QComboBox:hover, QSpinBox:hover, QLineEdit:hover, QPlainTextEdit:hover {{color: {c.ink}; border-color: {c.line_strong}; }}
+    QComboBox:focus, QSpinBox:focus, QLineEdit:focus, QPlainTextEdit:focus {{color: {c.ink}; border-color: {c.accent}; }}
+    QSpinBox:hover QLineEdit, QSpinBox:focus QLineEdit {{color: {c.ink}; }}
+    QComboBox#inline {{padding: 4px 4px; background: transparent; border-color: transparent; }}
+    QComboBox#inline:hover {{background: {c.soft}; border-color: {c.line}; }}
+    QComboBox {{combobox-popup: 0; }}
+    QComboBox::drop-down {{border: 0; width: 21px; }}
+    QSpinBox::up-button, QSpinBox::down-button {{border: 0; width: 18px; background: {c.soft}; }}
+    QSpinBox::up-button:hover, QSpinBox::down-button:hover {{background: {c.line}; }}
+    QComboBox QAbstractItemView, QMenu, QToolTip {{border-radius: 2px; background: {c.card}; color: {c.ink}; border: 1px solid {c.line_strong}; selection-background-color: {c.select}; selection-color: {c.ink}; padding: 4px; }}
+    QComboBox QAbstractItemView {{background: {c.elev}; border-radius: 0; outline: 0; }}
+    QMenu::item {{padding: 6px 16px; border-radius: 3px; }}
+    QMenu::item:selected {{background: {c.select}; color: {c.ink}; }}
+    QMenu::separator {{height: 1px; background: {c.line}; margin: 4px 8px; }}
+    QPushButton::menu-indicator {{width: 0; }}
+    QScrollArea, QListWidget {{border: 0; outline: 0; background: transparent; }}
+    QListWidget::item {{padding: 7px 10px; border-radius: 2px; margin: 1px 0; color: {c.mute}; }}
+    QListWidget::item:hover {{background: {c.soft}; color: {c.ink}; }}
+    QListWidget::item:selected {{background: {c.select}; color: {c.ink}; }}
+    QListWidget::indicator, QCheckBox::indicator {{width: 15px; height: 15px; border: 1px solid {c.line_strong}; border-radius: 3px; background: {c.card}; }}
+    QListWidget::indicator:hover, QCheckBox::indicator:hover {{border-color: {c.accent}; }}
+    QListWidget::indicator:checked, QCheckBox::indicator:checked {{background: {c.accent}; border: 3px solid {c.card}; }}
+    QCheckBox {{spacing: 7px; color: {c.ink_soft}; }}
+    QProgressBar {{background: {c.line}; border: 0; border-radius: 0; height: 2px; }}
+    QProgressBar::chunk {{background: {c.brass}; border-radius: 0; }}
+    QSlider::groove:horizontal {{height: 2px; border-radius: 1px; background: {c.line}; }}
+    QSlider::sub-page:horizontal {{border-radius: 1.5px; background: {c.accent}; }}
+    QSlider::handle:horizontal {{width: 12px; height: 12px; margin: -5px 0; border-radius: 6px; background: {c.card}; border: 1.5px solid {c.brass}; }}
+    QSlider::handle:horizontal:hover {{background: {c.accent}; }}
+    QScrollBar:vertical {{width: 6px; background: transparent; margin: 2px 0; }}
+    QScrollBar::handle:vertical {{background: {c.line_strong}; min-height: 32px; border-radius: 3px; }}
+    QScrollBar::handle:vertical:hover {{background: {c.mute}; }}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{height: 0; }}
+    QTabWidget::pane {{border: 1px solid {c.line}; border-radius: 2px; background: {c.bg}; }}
+    QTabBar::tab {{background: transparent; padding: 8px 14px; color: {c.mute}; border-bottom: 2px solid transparent; }}
+    QTabBar::tab:hover {{color: {c.ink}; }}
+    QTabBar::tab:selected {{color: {c.ink}; border-bottom: 1.5px solid {c.brass}; }}
     """)
 
 def icon(name,color):
+    app=QApplication.instance()
+    if app is not None:
+        cache=getattr(app,'_studio_icons',None)
+        if cache is None:cache=app._studio_icons={}
+        key=(name,QColor(color).rgba())
+        if key in cache:return QIcon(cache[key])
     img=QPixmap(48,48)
     img.fill(Qt.transparent)
     img.setDevicePixelRatio(2)
     with QPainter(img) as p:
         p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(QPen(QColor(color),1.55,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
+        p.setPen(QPen(QColor(color),1.45,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
         def path(*pts):p.drawPolyline(QPolygonF([QPointF(x,y) for x,y in pts]))
         def box(x,y,w,h,r=1.5):p.drawRoundedRect(QRectF(x,y,w,h),r,r)
         if name=='grid':
             for x in (3,13.5):
-                for y in (3,13.5):box(x,y,7.5,7.5,1)
+                for y in (3,13.5):box(x,y,7.2,7.2,.9)
         elif name=='single':box(2.5,5,19,14)
         elif name=='compare':
             box(2.5,4,19,16);path((12,4),(12,20))
@@ -141,7 +185,9 @@ def icon(name,color):
         elif name=='down':path((6,9),(12,15),(18,9))
         elif name=='search':
             p.drawEllipse(QPointF(10,10),7,7);path((15,15),(21,21))
-    return QIcon(img)
+    result=QIcon(img)
+    if app is not None:cache[key]=result
+    return QIcon(result)
 
 def tool(b,name,tip):
     b.setObjectName('tool')
@@ -157,7 +203,7 @@ def icons(root):
     c=current()
     for b in root.findChildren(QPushButton):
         name=b.property('glyph')
-        if name:b.setIcon(icon(name,c.ink if b.objectName()=='current' else c.mute))
+        if name:b.setIcon(icon(name,c.accent if b.objectName()=='current' else c.mute))
 
 def hide_caption_branding(window):
     """Hide duplicate caption text and icon without clearing the task switcher title."""
@@ -200,6 +246,47 @@ def match_caption(window,colors):
     except (AttributeError,OSError):
         pass  # Fall back to the system frame if DWM is unavailable.
 
+class SegmentedViews(QFrame):
+    def __init__(self):
+        super().__init__()
+        self.slide=QVariantAnimation(self)
+        self.slide.setDuration(340)
+        curve=QEasingCurve(QEasingCurve.OutBack)
+        curve.setOvershoot(.8)
+        self.slide.setEasingCurve(curve)
+        self.slide.valueChanged.connect(self.update)
+        self.preview=None
+
+    def target(self):
+        button=self.preview or self.findChild(QPushButton,'current')
+        return QRectF(button.geometry()) if button else QRectF()
+
+    def eventFilter(self,button,event):
+        if event.type()==QEvent.Enter and button.isEnabled():
+            self.move_to(button)
+        elif event.type()==QEvent.Leave and self.preview is button:
+            self.move_to(None)
+        return super().eventFilter(button,event)
+
+    def move_to(self,button):
+        start=self.slide.currentValue() if self.slide.state()==QVariantAnimation.Running else self.target()
+        self.preview=button
+        self.slide.stop()
+        self.slide.setStartValue(start)
+        self.slide.setEndValue(self.target())
+        self.slide.start()
+
+    def paintEvent(self,event):
+        c=current()
+        with QPainter(self) as p:
+            p.setRenderHint(QPainter.Antialiasing)
+            rect=self.slide.currentValue() if self.slide.state()==QVariantAnimation.Running else self.target()
+            for r,bg,edge,radius in ((QRectF(self.rect()),c.seg_rail,c.line,6),(rect,c.elev,c.line_strong,4)):
+                if r.isEmpty():continue
+                p.setBrush(QColor(bg))
+                p.setPen(QPen(QColor(edge),1))
+                p.drawRoundedRect(r.adjusted(.5,.5,-.5,-.5),radius,radius)
+
 class Header(QFrame):
     def __init__(self,window,nav,tools,modes=(),active='grid'):
         super().__init__(window)
@@ -208,21 +295,20 @@ class Header(QFrame):
         layout=QHBoxLayout(self)
         layout.setContentsMargins(0,0,0,0)
         layout.setSpacing(0)
-        left=QHBoxLayout()
+        self.left=left=QHBoxLayout()
         left.setContentsMargins(18,0,12,0)
         left.setSpacing(8)
-        self.mark=Mark()
+        self.mark=Mark(current())
         left.addWidget(self.mark)
-        left.addSpacing(16)
+        left.addSpacing(4)
         for b in nav:
             b.setObjectName('nav')
             b.setCheckable(True)
             b.setFixedHeight(43)
             left.addWidget(b)
-            left.addSpacing(10)
         left.addStretch()
         layout.addLayout(left,1)
-        self.views=QFrame()
+        self.views=SegmentedViews()
         self.views.setObjectName('switch')
         self.views.setFixedHeight(36)
         tabs=QHBoxLayout(self.views)
@@ -233,6 +319,7 @@ class Header(QFrame):
             b.setIconSize(QSize(16,16))
             b.setObjectName('current' if key==active else 'mode')
             tabs.addWidget(b)
+            b.installEventFilter(self.views)
         layout.addWidget(self.views)
         self.right=right=QHBoxLayout()
         right.setSpacing(4)
@@ -266,6 +353,13 @@ class Header(QFrame):
         else:right.setContentsMargins(12,0,14,0)
         layout.addLayout(right,1)
         self.refresh()
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        compact=self.width()<1100
+        if compact!=self.mark.compact:
+            self.mark.set_compact(compact)
+            self.left.setSpacing(8 if compact else 18)
+
     def toggle_maximized(self):
         window=self.window()
         if window.isMaximized():window.showNormal()
@@ -286,7 +380,7 @@ class Header(QFrame):
         match_caption(self.window(),current())
     def refresh(self):
         colors=current()
-        self.mark.dark=colors.dark
+        self.mark.colors=colors
         self.mark.update()
         icons(self)
         if self.isVisible():match_caption(self.window(),colors)

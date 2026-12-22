@@ -12,7 +12,12 @@ def fit_size(size, bounds):
     return size.scaled(bounds,Qt.KeepAspectRatio)
 
 def pil_image(im):
-    return QImage(im.tobytes(),im.width,im.height,im.width*3,QImage.Format_RGB888).copy()
+    w,h=im.size
+    try:raw=im.tobytes()
+    finally:im.close()
+    img=QImage(raw,w,h,w*3,QImage.Format_RGB888).copy()
+    del raw
+    return img
 
 def embedded_preview(path,bounds,native):
     # A failed unpack leaves LibRaw unusable. Reopen for the camera's JPEG.
@@ -36,7 +41,7 @@ def embedded_preview(path,bounds,native):
     if not transform and flip in (3,5,6):
         import io
         from PIL import Image
-        with Image.open(io.BytesIO(bytes(buffer.data()))) as probe:
+        with io.BytesIO(memoryview(buffer.data())) as stream, Image.open(stream) as probe:
             if not probe.getexif().get(274):angle={3:180,5:-90,6:90}[flip]
     rotated=bool(transform&4) or abs(angle)==90
     if rotated:source.transpose()
@@ -44,7 +49,10 @@ def embedded_preview(path,bounds,native):
         size=fit_size(source,bounds*1.5)
         if rotated:size.transpose()
         reader.setScaledSize(size)
-    img=reader.read()
+    try:img=reader.read()
+    finally:
+        buffer.close()
+        buffer.setData(b'')
     if img.isNull():raise ValueError(reader.errorString())
     if angle:img=img.transformed(QTransform().rotate(angle))
     if img.colorSpace().isValid() and img.colorSpace()!=QColorSpace(QColorSpace.SRgb):
@@ -77,7 +85,7 @@ def decode(path,bounds,native,notify=None):
                 img,source=embedded_preview(path,bounds,native)
                 mode=tr('RAW 内嵌预览')
             except Exception:
-                img=pil_image(E.read(path,4096))
+                with E.read(path,4096) as im:img=pil_image(im)
                 source=img.size()
                 mode=tr('RAW 备用预览')
     else:
@@ -92,7 +100,8 @@ def decode(path,bounds,native,notify=None):
             reader.setScaledSize(target)
         img=reader.read()
         if img.isNull():
-            img=pil_image(E.read(path,10**6 if native else max(bounds.width(),bounds.height())*2))
+            with E.read(path,10**6 if native else max(bounds.width(),bounds.height())*2) as im:
+                img=pil_image(im)
             if not source.isValid():source=img.size()
         if img.colorSpace().isValid() and img.colorSpace()!=QColorSpace(QColorSpace.SRgb):
             img.convertToColorSpace(QColorSpace(QColorSpace.SRgb))

@@ -137,7 +137,6 @@ def check(base,window):
     assert not any(panel.values)
     panel.close()
 
-    import time
     from PySide6.QtGui import QPixmapCache
     # Hidden windows need an explicit paint to request lazy thumbnails.
     grid.scrollToItem(grid.item(0))
@@ -182,7 +181,8 @@ def check(base,window):
     assert grid.count()==1 and window.delete.isEnabled()
     record=window.data[target['path']]
     assert len(L.export_plan([record],None))==2
-    import assessment as A, judging as J
+    A=R
+    import judging as J
     assert A.grade([3,2,4,3,4,2])==(295,295)
     assert A.grade([2,2,4,4,4,None])==(260,320)
     window.set_score(record,dict(levels=[4]*6,status='合格',reasons=['样片']*6,types=[0]*6))

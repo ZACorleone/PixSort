@@ -9,11 +9,14 @@ class ThumbReader(QThread):
         _,_,path,_,limit=self.task
         try:
             edge=min(640,max(300,round(limit.width()*1.25)))
-            im=engine.read(path,edge)
-            if self.isInterruptionRequested():return
-            img=QImage(im.tobytes(),im.width,im.height,im.width*3,QImage.Format_RGB888)
+            with engine.read(path,edge) as im:
+                if self.isInterruptionRequested():return
+                width,h=im.size
+                raw=im.tobytes()
+            img=QImage(raw,width,h,width*3,QImage.Format_RGB888)
             if img.width()>limit.width() or img.height()>limit.height():
                 self.image=img.scaled(limit,Qt.KeepAspectRatio,Qt.SmoothTransformation)
             else:self.image=img.copy()
+            del img,raw
         except Exception:
             self.image=None

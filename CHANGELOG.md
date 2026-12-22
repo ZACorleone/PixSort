@@ -1,3 +1,15 @@
+# 择影 PixSort 1.1.0 · 2026-12-22
+
+- 新增宣墨雕版风格的浅色和深色画廊主题，更新品牌铭牌。
+- 统一界面字体，内置 T1 静态字体，离线也能保持一致的排版。
+- 优化全库处理时的内存占用和运行性能，清理冗余代码与资源。
+- 安装包支持自定义安装路径，程序目录提供本地卸载入口。
+
+- Added light and dark gallery themes inspired by ink and woodblock prints and refreshed the PixSort nameplate.
+- Unified interface typography and bundled T1 static fonts for consistent offline rendering.
+- Reduced memory use and improved performance across the photo library. Removed redundant code and resources.
+- Added custom installation paths and an uninstall shortcut in the application folder.
+
 # 择影 PixSort 1.0.0 · 2026-12-16
 
 原创代码与文档采用 [MIT 许可证](LICENSE)，品牌和 Logo 权利另行保留。

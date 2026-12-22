@@ -118,6 +118,7 @@ class CaptureInfo(QFrame):
         title=QLabel(tr('拍摄参数'));title.setObjectName('caption')
         layout.addWidget(title,0,0,1,2)
         self.state=QLabel('EXIF')
+        self.state.setProperty('mono',True)
         self.state.setObjectName('field')
         layout.addWidget(self.state,0,2,1,2,Qt.AlignRight)
         self.fields=[]
@@ -126,6 +127,7 @@ class CaptureInfo(QFrame):
             key=QLabel(name);key.setObjectName('field')
             layout.addWidget(key,row,col)
             val=QLabel()
+            val.setProperty('mono',True)
             val.setTextFormat(Qt.PlainText)
             val.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
             layout.addWidget(val,row,col+1,1,3 if k<2 else 1)

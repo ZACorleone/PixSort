@@ -1,12 +1,12 @@
-import sys,json,os,re,traceback,math
+import sys,json,os,traceback
 from pathlib import Path
 import localvision as V
 if __name__=='__main__' and '--local-ai' in sys.argv:sys.exit(V.worker())
 from languages import tr
 from version import VERSION, COPYRIGHT
 import semantics as S
-from typography import text_font
-from paper import Choice,Number
+from typography import text_font,serif_font,mono_font,register_windows_fonts
+from paper import Choice,Number,InkButton,DiamondCheckBox,blend,diamond
 from collections import Counter
 from PySide6.QtWidgets import *
 from PySide6.QtGui import *
@@ -24,17 +24,15 @@ import assessment as A
 import judging as J
 import library as L
 from thumbnails import ThumbReader
-from viewer import Viewer
-from tones import Histogram
-from shooting import CaptureInfo
 
-from paper import Header,Landing,theme
+from paper import Landing
+from studio import Header,theme
 from winframe import WorkspaceWindow
 
 def label(t,name=''):
     l=QLabel(t);l.setObjectName(name);l.setTextFormat(Qt.PlainText);return l
 def btn(t,cb,name=''):
-    b=QPushButton(t);b.setObjectName(name);b.setCursor(Qt.PointingHandCursor);b.clicked.connect(lambda:cb());return b
+    b=(InkButton if name=='primary' else QPushButton)(t);b.setObjectName(name);b.setCursor(Qt.PointingHandCursor);b.clicked.connect(lambda:cb());return b
 def box(parent=None,h=False,m=0,g=12):
     l=(QHBoxLayout if h else QVBoxLayout)(parent)
     l.setContentsMargins(m,m,m,m);l.setSpacing(g);return l
@@ -44,8 +42,6 @@ def row(l,*items):
         elif isinstance(i,QLayout):l.addLayout(i)
         else:l.addWidget(i)
     return l
-def pix(im):
-    return QPixmap.fromImage(QImage(im.tobytes(),im.width,im.height,im.width*3,QImage.Format_RGB888).copy())
 def notice(parent,title,msg,details=''):
     d=QMessageBox(parent);d.setWindowTitle(title);d.setTextFormat(Qt.PlainText);d.setText(msg)
     if details:d.setDetailedText(details)
@@ -159,15 +155,21 @@ class Card(QStyledItemDelegate):
         def tone(light,night):return night if dark else light
         r=o.rect.adjusted(5,5,-5,-5)
         on=bool(o.state & QStyle.State_Selected)
-        hover=bool(o.state & QStyle.State_MouseOver)
-        p.save();p.setRenderHints(QPainter.Antialiasing|QPainter.SmoothPixmapTransform)
-        c=studio.Colors(dark)
-        if hover:p.fillRect(r,QColor(c.soft))
-        area=r.adjusted(3,4,-3,-87)
-        if on:
-            p.setPen(QPen(QColor(c.accent),2))
-            p.setBrush(Qt.NoBrush)
-            p.drawRect(area.adjusted(-3,-3,3,3))
+        hover=self.parent().hover_progress(idx.row())
+        p.save();p.setRenderHints(QPainter.Antialiasing|QPainter.SmoothPixmapTransform|QPainter.TextAntialiasing)
+        c=studio._PALETTES[bool(dark)]
+        p.translate(0,-3*hover)
+        if hover:
+            for pad in range(4,0,-1):
+                p.fillRect(r.adjusted(-pad,2,pad,pad+3),QColor(12,11,9,round(hover*(10 if dark else 5))))
+        p.setBrush(QColor(c.select if on else c.card))
+        p.setPen(QPen(blend(c.line,c.brass,1. if on else hover),1.5 if on else 1))
+        p.drawRect(r)
+        area=r.adjusted(6,6,-6,-86)
+        frame=QPainterPath()
+        frame.addRect(QRectF(area))
+        p.save()
+        p.setClipPath(frame,Qt.IntersectClip)
         key=i['hash']
         pm=QPixmapCache.find(key)
         grid=self.parent()
@@ -176,26 +178,58 @@ class Card(QStyledItemDelegate):
         p.fillRect(area,QColor(c.canvas))
         if pm is not None and not pm.isNull():
             target=QRect(QPoint(),pm.size().scaled(area.size(),Qt.KeepAspectRatio));target.moveCenter(area.center())
+            p.translate(area.center())
+            scale=1+.032*hover
+            p.scale(scale,scale)
+            p.translate(-area.center())
             p.drawPixmap(target,pm)
         else:
-            p.setPen(QColor(tone('#696961','#b2bbc5')));p.drawText(area,Qt.AlignCenter,tr('请检查原片位置') if i['path'] in grid.failed else tr('读取中…'))
-        p.setFont(text_font(14))
+            p.setPen(QColor(c.mute));p.drawText(area,Qt.AlignCenter,tr('请检查原片位置') if i['path'] in grid.failed else tr('读取中…'))
+        p.restore()
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(255,255,255,16) if dark else QColor(25,24,22,20),1))
+        p.drawPath(frame)
         if i['best'] or i['dup']:
-            a=QRect(area.x()+6,area.y()+6,88 if i['best'] and i['dup'] else 48,23)
-            p.setBrush(QColor(c.ink if i['best'] else '#44474a'));p.setPen(Qt.NoPen);p.drawRoundedRect(a,2,2)
-            p.setPen(QColor(c.bg if i['best'] else 'white'));p.drawText(a,Qt.AlignCenter,(tr('推荐 · 副本') if i['dup'] else tr('推荐')) if i['best'] else tr('重复'))
-        a=QRect(area.right()-28,area.y()+6,22,22)
-        p.setPen(QPen(QColor(c.accent if on else '#b5b5b5'),1))
-        p.setBrush(QColor(c.accent if on else '#49202020'));p.drawEllipse(a)
+            p.setFont(text_font(12))
+            label=(tr('推荐 · 副本') if i['dup'] else tr('推荐')) if i['best'] else tr('重复')
+            dot=12
+            a=QRect(area.x()+7,area.y()+7,p.fontMetrics().horizontalAdvance(label)+16+dot,21)
+            bg=QColor(c.badge_bg)
+            bg.setAlpha(218)
+            p.setBrush(bg)
+            p.setPen(QColor(255,255,255,36))
+            p.drawRect(a)
+            diamond(p,QPointF(a.x()+10,a.y()+10.5),5,'#dec99e')
+            p.setPen(QColor('#f5f2ea'))
+            p.drawText(a.adjusted(dot,0,0,0),Qt.AlignCenter,label)
+        p.setFont(text_font(14))
+        a=QRect(area.right()-27,area.y()+7,21,21)
+        p.setPen(Qt.NoPen if on else QPen(QColor(245,242,234,245 if hover else 180),1.25))
+        p.setBrush(QColor(c.brass) if on else QColor(14,14,13,130 if hover else 95))
+        p.drawRect(a)
         if on:
-            p.setPen(QPen(QColor(c.bg),2.2,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
-            p.drawPolyline(QPolygon([a.topLeft()+QPoint(5,11),a.topLeft()+QPoint(9,15),a.topLeft()+QPoint(17,6)]))
+            p.setPen(QPen(QColor(c.bg),2.1,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
+            origin=QPointF(a.topLeft())
+            p.drawPolyline(QPolygonF([origin+QPointF(5,10.5),origin+QPointF(9,14.5),origin+QPointF(16.5,6.5)]))
         p.setPen(QColor(c.ink))
         score=(tr('暂 ') if i.get('status') in A.STATUS[1:3] else '')+tr(A.text(i))
-        p.drawText(r.x()+12,r.bottom()-65,p.fontMetrics().elidedText(Path(i['path']).name,Qt.ElideMiddle,r.width()-34-p.fontMetrics().horizontalAdvance(score)))
-        p.setPen(QColor(c.accent if i['best'] else c.ink))
-        p.drawText(r.right()-12-p.fontMetrics().horizontalAdvance(score),r.bottom()-65,score)
-        p.setFont(text_font(13));p.setPen(QColor(c.mute))
+        p.setFont(serif_font(19,italic=True))
+        sw=p.fontMetrics().horizontalAdvance(score)
+        p.setPen(QColor(c.accent if i['best'] or (i.get('score') or 0)>=90 else c.ink))
+        p.drawText(r.right()-12-sw,r.bottom()-64,score)
+        p.setFont(mono_font(12))
+        p.setPen(blend(c.mute,c.ink,hover))
+        name=p.fontMetrics().elidedText(Path(i['path']).name,Qt.ElideMiddle,max(0,r.width()-36-sw))
+        p.drawText(QPointF(r.x()+12,r.bottom()-65-1.5*hover),name)
+        if hover:
+            p.save()
+            p.setOpacity(hover)
+            plate=QRect(area.x()+7,area.bottom()-24,43,18)
+            p.fillRect(plate,QColor(c.badge_bg))
+            p.setPen(QColor('#dec99e'))
+            p.drawText(plate,Qt.AlignCenter,f'{idx.row()+1:03}')
+            p.restore()
+        p.setFont(text_font(12));p.setPen(QColor(c.mute))
         tag=((tr('第 ')+str(i['place'])+tr(' 名 · ')) if i.get('place') and getattr(grid,'ranking',False) else '')+tr(i.get('outcome',''))+(tr(' · 并列') if i.get('tied') else tr(' · 复评') if i.get('near') or i.get('weakness') else '')
         labels=[lang.file_type(C.kind(i))]
         if i['group']:labels.append(tr('组 {0:02}  /  {1} 张').format(i['group'], i['count']))
@@ -206,8 +240,8 @@ class Card(QStyledItemDelegate):
         labels.append(lang.genre_title(i))
         sub='  ·  '.join(labels)
         p.drawText(r.x()+12,r.bottom()-43,p.fontMetrics().elidedText(sub,Qt.ElideRight,r.width()-20))
-        grid=self.parent()
         highlight=grid.starHover[1] if grid.starHover[0]==idx.row() else None
+        p.translate(0,3*hover)
         ratings.draw(p,ratings.card_area(o.rect),24,grid.ratings.get(i),highlight,tone(None,c.ink))
         p.restore()
 
@@ -217,6 +251,8 @@ class Grid(QListWidget):
     def __init__(self):
         super().__init__();self.setViewMode(QListView.IconMode);self.setMovement(QListView.Static)
         self.setResizeMode(QListView.Adjust);self.setSelectionMode(QAbstractItemView.MultiSelection)
+        self.hover_row=-1
+        self.lifts={}
         self.setItemDelegate(Card(self));self.setUniformItemSizes(True);self.setMouseTracking(True)
         self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel);self.setAcceptDrops(False)
         self.empty=label('','muted');self.empty.setParent(self.viewport());self.empty.setAlignment(Qt.AlignCenter)
@@ -232,6 +268,11 @@ class Grid(QListWidget):
         self.queue_timer.setSingleShot(True)
         self.queue_timer.timeout.connect(self.next_thumb)
     def reset_thumbs(self):
+        for a in self.lifts.values():
+            a.stop()
+            a.deleteLater()
+        self.lifts.clear()
+        self.hover_row=-1
         self.generation+=1
         self.pending.clear()
         self.failed.clear()
@@ -279,6 +320,37 @@ class Grid(QListWidget):
         width=max(225,w//max(1,w//(232 if w<750 else 248)))
         self.setGridSize(QSize(width,int(width*.65)+104))
         self.empty.setGeometry(self.viewport().rect())
+    def hover_progress(self,row):
+        return self.lifts[row].currentValue() if row in self.lifts else 0.
+
+    def hover_card(self,row):
+        if row==self.hover_row:return
+        previous=self.hover_row
+        self.hover_row=row
+        for k in (previous,row):
+            if k<0:continue
+            if k not in self.lifts:
+                a=QVariantAnimation(self)
+                a.setDuration(200)
+                a.setEasingCurve(QEasingCurve.OutCubic)
+                a.setStartValue(0.)
+                a.setEndValue(1.)
+                a.valueChanged.connect(lambda _,n=k:self.repaint_card(n))
+                a.finished.connect(lambda n=k:self.release_card(n))
+                self.lifts[k]=a
+            a=self.lifts[k]
+            start=a.currentValue()
+            a.stop()
+            a.setStartValue(start)
+            a.setEndValue(float(k==row))
+            a.start()
+
+    def repaint_card(self,row):
+        if row<self.count():self.viewport().update(self.visualItemRect(self.item(row)))
+
+    def release_card(self,row):
+        if row!=self.hover_row:self.lifts.pop(row).deleteLater()
+
     def starAt(self,e):
         pos=e.position().toPoint()
         it=self.itemAt(pos)
@@ -294,12 +366,15 @@ class Grid(QListWidget):
         for k in (previous,target[0]):
             if 0<=k<self.count():self.viewport().update(self.visualItemRect(self.item(k)))
     def mouseMoveEvent(self,e):
+        self.hover_card(self.indexAt(e.position().toPoint()).row())
         self.highlight(self.starAt(e))
         super().mouseMoveEvent(e)
     def leaveEvent(self,e):
+        self.hover_card(-1)
         self.highlight((-1,None))
         super().leaveEvent(e)
     def scrollContentsBy(self,dx,dy):
+        self.hover_card(-1)
         self.highlight((-1,None))
         super().scrollContentsBy(dx,dy)
     def mousePressEvent(self,e):
@@ -414,7 +489,7 @@ class Main(WorkspaceWindow,QWidget):
         self.language_button.setToolTip(tr('语言设置'))
         self.language_button.setAccessibleName(tr('语言设置'))
         self.language_button.setCursor(Qt.PointingHandCursor)
-        self.language_button.setStyleSheet("QPushButton {padding:5px 7px;font-size:13px}")
+        self.language_button.setStyleSheet("QPushButton {padding:4px 8px;font-size:13px}")
         self.language_button.clicked.connect(self.choose_language)
         grid_button=btn(tr('网格'),lambda:self.grid.setFocus())
         self.bar=Header(self,self.nav,[self.language_button,self.theme_button,more],[grid_button,self.single,self.compare])
@@ -466,13 +541,13 @@ class Main(WorkspaceWindow,QWidget):
         self.cap.setAccessibleName(tr('相似组推荐上限'))
         for value in range(1,C.MAX_LIMIT+1):self.cap.addItem(tr('每组最多 {0} 张').format(value),value)
         self.cap.setCurrentIndex(self.cap.findData(limit))
-        self.rec_count=label('','tag')
+        self.rec_count=label('','pill')
         self.rec_count.setToolTip(tr('本轮全部照片的推荐数。筛选格式或星级不会重新分配推荐名额。'))
         tip=tr('只推荐达到最低分的照片，向右更严格。默认 80 分，调整后自动保存。')
         self.strictness.setToolTip(tip)
         self.points.setToolTip(tip)
         self.cap.setToolTip(tr('每组最多推荐 1～8 张达标照片，默认 3 张。手动勾选不限张数。'))
-        self.include_copies=QCheckBox(tr('含副本'))
+        self.include_copies=DiamondCheckBox(tr('含副本'))
         self.include_copies.setChecked(include_copies)
         self.include_copies.setToolTip(tr('允许推荐内容完全相同的文件。优先推荐不同画面，有剩余名额才推荐达标副本。'))
         settings=box(self.strict_panel,g=10)
@@ -869,7 +944,6 @@ class Main(WorkspaceWindow,QWidget):
         self.update_total()
         self.folders(album_idx,reset=True)
     def folders(self,idx=0,reset=False):
-        from collections import Counter
         sizes=Counter(a for i in self.data.values() if 'album' in i for a in (L.members(i) or ['']))
         total=sum('album' in i for i in self.data.values())
         self.sidebar.blockSignals(True);self.sidebar.clear()
@@ -904,21 +978,39 @@ class Main(WorkspaceWindow,QWidget):
         elif order:records=sorted(records,key=L.name_key,reverse=order==2)
         folder=self.current_folder(idx) if lib else None
         if lib and restore:restore=set(restore)
-        for i in records:
-            if lib:
-                if not L.belongs(i,folder):continue
-            elif f and not [True,i['best'],i['group'],i['hash'] in copies,'album' not in i,i['path'] in self.marked,
-                      A.eligible(i) and not i['dup'],i.get('near') or i.get('weakness'),i.get('outcome')=='待评',
-                      i.get('status')=='待核验',i.get('status')=='不合格',i.get('status')=='无法评分',
-                      *(i.get('outcome')==b for b in reversed(A.BANDS)),i.get('tied'),i.get('review')][f]:continue
-            if not C.matches(i,filetype) or (genre and genre not in S.genres(i)):continue
-            if threshold!=-1:
-                stars=self.ratings.get(i)
-                if (threshold==0 and stars) or stars<threshold:continue
-            if q and q not in Path(i['path']).name.casefold():continue
-            it=QListWidgetItem();it.setData(Qt.UserRole,i['path'])
-            it.setToolTip(lang.genre_title(i)+'\n'+i['path']+'\n'+tr(i.get('decode_error',i.get('outcome','')))+(tr(' · 总排名 ')+str(i['place']) if i.get('place') else '')+(tr(' · 有近分作品') if i.get('cross_near') else '')+(tr('\n分类  ')+('、' if lang.UI=='zh' else ', ').join(L.members(i)) if L.members(i) else '')+tr('\n双击查看大图和评分\n')+tr(ratings.TIP));self.grid.addItem(it)
-            if i['path'] in (restore if lib else self.marked):marked_rows.append(self.grid.count()-1)
+        rank_text=tr(' · 总排名 ')
+        near_text=tr(' · 有近分作品')
+        folder_text=tr('\n分类  ')
+        separator='、' if lang.UI=='zh' else ', '
+        hint=tr('\n双击查看大图和评分\n')+tr(ratings.TIP)
+        predicate=(
+            None,lambda i:i['best'],lambda i:i['group'],lambda i:i['hash'] in copies,
+            lambda i:'album' not in i,lambda i:i['path'] in self.marked,
+            lambda i:A.eligible(i) and not i['dup'],lambda i:i.get('near') or i.get('weakness'),
+            lambda i:i.get('outcome')=='待评',lambda i:i.get('status')=='待核验',
+            lambda i:i.get('status')=='不合格',lambda i:i.get('status')=='无法评分',
+            *(lambda i,band=b:i.get('outcome')==band for b in reversed(A.BANDS)),
+            lambda i:i.get('tied'),lambda i:i.get('review')
+        )[f] if not lib else lambda i:L.belongs(i,folder)
+        self.grid.setUpdatesEnabled(False)
+        try:
+            for i in records:
+                if predicate and not predicate(i):continue
+                if not C.matches(i,filetype) or (genre and genre not in S.genres(i)):continue
+                if threshold!=-1:
+                    stars=self.ratings.get(i)
+                    if (threshold==0 and stars) or stars<threshold:continue
+                if q and q not in Path(i['path']).name.casefold():continue
+                it=QListWidgetItem();it.setData(Qt.UserRole,i['path'])
+                names=L.members(i)
+                it.setToolTip(lang.genre_title(i)+'\n'+i['path']+'\n'+tr(i.get('decode_error',i.get('outcome','')))
+                              +(rank_text+str(i['place']) if i.get('place') else '')
+                              +(near_text if i.get('cross_near') else '')
+                              +(folder_text+separator.join(names) if names else '')+hint)
+                self.grid.addItem(it)
+                if i['path'] in (restore if lib else self.marked):marked_rows.append(self.grid.count()-1)
+        finally:
+            self.grid.setUpdatesEnabled(True)
         if marked_rows:
             ranges=QItemSelection()
             model=self.grid.model()
@@ -1107,6 +1199,7 @@ def init(root,layout=None,home=None):
     CACHE.mkdir(exist_ok=True,parents=True)
     STATE=root/'catalog.json'
     app=QApplication.instance() or QApplication(sys.argv)
+    register_windows_fonts()
     app.setStyle('Fusion')
     lang.load(app,root,home)
     theme(app)

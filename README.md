@@ -1,4 +1,4 @@
-# 择影 PixSort 1.0.0
+# 择影 PixSort 1.1.0
 
 Windows 本地选片工具 · Offline photo culling for Windows
 
