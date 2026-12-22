@@ -1,6 +1,6 @@
 """Windows integration test with a temporary library and real native frames."""
 from pathlib import Path
-import sys,tempfile,ctypes
+import sys,tempfile,ctypes,math
 import app,studio,desk
 from PIL import Image
 from unittest.mock import Mock,patch
@@ -10,7 +10,7 @@ from winframe import user32,WM_NCHITTEST,HTCLIENT,HTCAPTION,HTMAXBUTTON,HTTOP
 
 def native_point(window,point):
     scale=window.devicePixelRatioF()
-    pos=wintypes.POINT(round(point.x()*scale),round(point.y()*scale))
+    pos=wintypes.POINT(math.ceil(point.x()*scale),math.ceil(point.y()*scale))
     user32.ClientToScreen(int(window.winId()),ctypes.byref(pos))
     return (pos.y<<16)|(pos.x&0xffff)
 
@@ -55,6 +55,97 @@ def check_branding(window):
     hwnd,attr,options,size=call.call_args.args
     assert (hwnd,attr,size)==(int(window.winId()),1,8)
     assert tuple(options._obj)==(3,3)
+
+def embedded_checks(w):
+    hwnd=int(w.winId())
+    user32.IsWindowEnabled.argtypes=(wintypes.HWND,)
+    user32.GetCapture.restype=wintypes.HWND
+    def check(mode):
+        QTest.qWait(50)
+        assert int(w.winId())==hwnd and user32.IsWindowEnabled(hwnd)==1
+        assert q.activeModalWidget() is None
+        assert [x for x in q.topLevelWidgets() if x.isVisible()]==[w]
+        assert w.bar.views.findChild(app.QPushButton,'current').property('glyph')==mode
+        if mode=='grid':
+            assert w.desk is None and not w.isFullScreen()
+            assert not user32.GetCapture() and app.QWidget.mouseGrabber() is None
+        else:
+            assert w.desk.mode==mode and w.desk.window() is w
+            assert w.desk.windowHandle() is None
+        if w.isFullScreen():
+            assert not w.bar.controls.isVisible()
+            return
+        verify(w,w.dark)
+        for y in (6,26,50):
+            for x in range(w.width()):
+                point=app.QPoint(x,y)
+                child=w.childAt(point)
+                if isinstance(child,app.QPushButton) or child is w.views:continue
+                assert user32.SendMessageW(hwnd,WM_NCHITTEST,0,native_point(w,point))==HTCAPTION,(x,y)
+    def key(code):
+        QTest.keyClick(w.desk.body,code)
+        QTest.qWait(50)
+    w.activateWindow()
+    QTest.qWait(100)
+    check('grid')
+    w.single.click()
+    check('single')
+    w.compare.click()
+    check('compare')
+    pos=w.geometry()
+    w.theme_button.click()
+    check('compare')
+    assert pos==w.geometry() and not w.dark
+    key(app.Qt.Key_F11)
+    assert w.isFullScreen()
+    check('compare')
+    w.single.click()
+    check('single')
+    assert w.isFullScreen()
+    key(app.Qt.Key_F11)
+    assert not w.isFullScreen()
+    check('single')
+    key(app.Qt.Key_Escape)
+    check('grid')
+    target=w.pos()+app.QPoint(40,30)
+    app.QWidget.move(w,target)
+    QTest.qWait(100)
+    assert w.pos()==target
+    check('grid')
+    w.compare.click()
+    check('compare')
+    w.bar._modes[0][1].click()
+    check('grid')
+    point=w.grid.visualItemRect(w.grid.item(0)).center()
+    QTest.mouseDClick(w.grid.viewport(),app.Qt.LeftButton,pos=point)
+    QTest.mouseRelease(w.grid.viewport(),app.Qt.LeftButton,pos=point)
+    check('single')
+    w.theme_button.click()
+    check('single')
+    assert w.dark
+    w.nav[0].click()
+    assert w.page==0
+    check('grid')
+    w.nav[1].click()
+    for page in (1,2):
+        w.compare.click()
+        check('compare')
+        w.nav[page].click()
+        assert w.page==page
+        check('grid')
+        w.nav[1].click()
+    click_maximize(w)
+    assert w.isMaximized()
+    w.single.click()
+    check('single')
+    key(app.Qt.Key_F11)
+    assert w.isFullScreen()
+    key(app.Qt.Key_Escape)
+    assert w.isMaximized()
+    check('grid')
+    click_maximize(w)
+    assert not w.isMaximized()
+    check('grid')
 
 # Caption attributes can be set but their getters return E_INVALIDARG on some builds.
 applied={}
@@ -117,6 +208,11 @@ if __name__=='__main__' and sys.platform=='win32' and sys.getwindowsversion().bu
                 items.append(app.E.inspect(f,app.CACHE))
             app.E.group(items)
             w.data={v['path']:v for v in items}
+            # Legacy standalone dialogs force native siblings when they call winId().
+            w.goto(1)
+            embedded_checks(w)
+            w.resize(960,620)
+            q.processEvents()
             for dark in (False,True):
                 w.toggle_theme()
                 for page in (0,2,1):

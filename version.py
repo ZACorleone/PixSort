@@ -1,3 +1,3 @@
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 AUTHOR = "ZA.Corleone"
 COPYRIGHT = f"Copyright (c) 2026 {AUTHOR}"

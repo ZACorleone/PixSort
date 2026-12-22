@@ -49,7 +49,7 @@ class Review(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr('评分依据与复评 · ')+Path(item['path']).name)
         self.resize(880,746);self.setMinimumSize(730,490)
-        self.i=item;self.main=parent.main;self.original=item.get('review',{})
+        self.i=item;self.main=getattr(parent,'main',parent);self.original=item.get('review',{})
         self.auto=item['auto_levels'];self.reset_requested=False
         task=item['task'];render=item['render']
         outer=QVBoxLayout(self);outer.setContentsMargins(18,14,18,14)

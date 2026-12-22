@@ -314,7 +314,8 @@ class Header(QFrame):
         tabs=QHBoxLayout(self.views)
         tabs.setContentsMargins(3,3,3,3)
         tabs.setSpacing(2)
-        for key,b in zip(('grid','single','compare'),modes):
+        self._modes=tuple(zip(('grid','single','compare'),modes))
+        for key,b in self._modes:
             b.setProperty('glyph',key)
             b.setIconSize(QSize(16,16))
             b.setObjectName('current' if key==active else 'mode')
@@ -360,11 +361,23 @@ class Header(QFrame):
             self.mark.set_compact(compact)
             self.left.setSpacing(8 if compact else 18)
 
+    def set_mode(self,active):
+        for key,b in self._modes:
+            b.setObjectName('current' if key==active else 'mode')
+            b.style().unpolish(b)
+            b.style().polish(b)
+            b.update()
+        icons(self)
+        self.views.preview=None
+        self.views.slide.stop()
+        self.views.update()
+
     def toggle_maximized(self):
         window=self.window()
         if window.isMaximized():window.showNormal()
         else:window.showMaximized()
     def sync_controls(self):
+        if not hasattr(self,"controls"):return
         window=self.window()
         self.controls.setVisible(not window.isFullScreen())
         self.right.setContentsMargins(12,0,14 if window.isFullScreen() else 0,0)

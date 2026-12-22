@@ -1,9 +1,9 @@
-"""Exercise actual modal transitions and persistent state against a disposable library."""
-import os, tempfile, time, traceback
+"""Exercise embedded transitions and persistent state against a disposable library."""
+import os, tempfile, time
 from pathlib import Path
 os.environ['QT_QPA_PLATFORM']='offscreen'
 from PIL import Image
-from PySide6.QtCore import Qt, QTimer, QPointF
+from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication
 import app, desk, engine as E
 
@@ -24,50 +24,42 @@ with tempfile.TemporaryDirectory(dir='.') as tmp:
     w.grid.item(3).setSelected(True)
     w.grid.item(0).setSelected(True)
     assert not w.dark and w.compare.isEnabled()
-    errors=[]
-    sequence=[]
-    def advance():
-        d=QApplication.activeModalWidget()
-        try:
-            sequence.append(1)
-            stage=len(sequence)
-            if stage==1:
-                assert d.compare and not d.dark and d.pair==[3,0]
-                d.panes[0].rate(9)
-                d.switch('theme')
-            elif stage==2:
-                assert d.compare and d.dark and d.pair==[3,0] and d.k==3
-                d.step(1)
-                assert d.pair==[3,1]
-                d.panes[1].toggle()
-                d.swap()
-                assert d.pair==[1,3]
-                d.switch('single')
-            elif stage==3:
-                assert not d.compare and d.k==3
-                d.mirrors[w.sort_by].setCurrentIndex(2)
-                assert d.k==0 and d.current().path==pics[3]['path']
-                d.switch('compare')
-            elif stage==4:
-                assert d.pair==[2,0]
-                d.switch('single')
-            elif stage==5:
-                d.switch('theme')
-            elif stage==6:
-                assert isinstance(d,app.Preview) and d.k==0
-                d.switch('compare')
-            else:
-                assert not d.dark and d.pair==[2,0]
-                d.accept()
-                return
-            QTimer.singleShot(65,advance)
-        except Exception:
-            errors.append(traceback.format_exc())
-            if d:d.reject()
-    QTimer.singleShot(65,advance)
     w.compare.click()
-    assert not errors,errors
-    assert len(sequence)==7 and len(w.marked)==3
+    for stage in range(1,8):
+        q.processEvents()
+        d=w.desk
+        assert QApplication.activeModalWidget() is None
+        assert [x for x in q.topLevelWidgets() if x.isVisible()]==[w]
+        assert d.window() is w and w.stack.currentWidget() is d
+        if stage==1:
+            assert d.compare and not d.dark and d.pair==[3,0]
+            d.panes[0].rate(9)
+            d.switch('theme')
+        elif stage==2:
+            assert d.compare and d.dark and d.pair==[3,0] and d.k==3
+            d.step(1)
+            assert d.pair==[3,1]
+            d.panes[1].toggle()
+            d.swap()
+            assert d.pair==[1,3]
+            d.switch('single')
+        elif stage==3:
+            assert not d.compare and d.k==3
+            d.mirrors[w.sort_by].setCurrentIndex(2)
+            assert d.k==0 and d.current().path==pics[3]['path']
+            d.switch('compare')
+        elif stage==4:
+            assert d.pair==[2,0]
+            d.switch('single')
+        elif stage==5:
+            d.switch('theme')
+        elif stage==6:
+            assert isinstance(d,app.Preview) and d.k==0
+            d.switch('compare')
+        else:
+            assert not d.dark and d.pair==[2,0]
+            d.accept()
+    assert w.desk is None and len(w.marked)==3
     w.toggle_theme()
     w.goto(2)
     assert w.grid.dark and not w.views.isHidden()

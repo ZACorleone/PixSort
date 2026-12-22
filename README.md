@@ -1,4 +1,6 @@
-# 择影 PixSort 1.1.0
+# 择影 PixSort 1.1.1
+
+[下载 Windows x64 安装包 · Download installer](https://github.com/ZACorleone/PixSort/releases/download/v1.1.1/PixSort-1.1.1-Windows-x64.exe) · [更新说明与校验值 · Release notes and checksums](https://github.com/ZACorleone/PixSort/releases/tag/v1.1.1)
 
 Windows 本地选片工具 · Offline photo culling for Windows
 

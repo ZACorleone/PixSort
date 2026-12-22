@@ -1,3 +1,11 @@
+# 择影 PixSort 1.1.1 · 2026-12-22
+
+- 网格、单张预览和双图对比共用一个主窗口，切换视图时保留同一条标题栏。
+- 修复退出预览后无法拖动窗口的问题，退出时恢复全屏前的窗口状态并释放鼠标捕获。
+
+- Grid, single-photo preview and side-by-side comparison now share one window and title bar.
+- Fixed title bar dragging after leaving preview. Exiting preview releases mouse capture and restores the window from full screen.
+
 # 择影 PixSort 1.1.0 · 2026-12-22
 
 - 新增宣墨雕版风格的浅色和深色画廊主题，更新品牌铭牌。

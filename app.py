@@ -391,13 +391,15 @@ class Grid(QListWidget):
         else:super().mousePressEvent(e)
     def mouseDoubleClickEvent(self,e):
         if self.starAt(e)[0]>=0:return
-        if self.itemAt(e.pos()):
-            self.itemAt(e.pos()).setSelected(not self.itemAt(e.pos()).isSelected())
-            self.itemDoubleClicked.emit(self.itemAt(e.pos()))
+        it=self.itemAt(e.pos())
+        if it:
+            it.setSelected(not it.isSelected())
+            e.accept()
+            QTimer.singleShot(0,lambda item=it:self.itemDoubleClicked.emit(item))
 
 class Preview(desk.Desk):
-    def __init__(self,main,start,state=None):
-        super().__init__(main,start,'single',state=state)
+    def __init__(self,main,start,state=None,embedded=False):
+        super().__init__(main,start,'single',state=state,embedded=embedded)
 
 class Main(WorkspaceWindow,QWidget):
     def __init__(self):
@@ -444,6 +446,10 @@ class Main(WorkspaceWindow,QWidget):
         self.marked={}
         self.draft=STATE.parent/'checks.json'
         self.rebuilding=False
+        self.desk=None
+        self._view_state={}
+        self._pre_full_maximized=False
+        self._view_page=1
         self.in_preview=False
         self.rated_in_preview=False
         if self.draft.exists():
@@ -470,7 +476,7 @@ class Main(WorkspaceWindow,QWidget):
         self.compare=btn(tr('对比'),lambda:self.open_view('compare'))
         self.compare.setToolTip(tr('对比两张勾选的照片，未勾选时从当前照片开始'))
         self.theme_button=studio.tool(btn('',self.toggle_theme),'theme',tr('切换外观'))
-        more=studio.tool(QPushButton(),'more',tr('更多操作'))
+        self.more_button=more=studio.tool(QPushButton(),'more',tr('更多操作'))
         menu=QMenu(more)
         menu.addAction(tr('清除缓存'),self.purge)
         menu.addAction(tr('使用说明'),self.help)
@@ -491,8 +497,13 @@ class Main(WorkspaceWindow,QWidget):
         self.language_button.setCursor(Qt.PointingHandCursor)
         self.language_button.setStyleSheet("QPushButton {padding:4px 8px;font-size:13px}")
         self.language_button.clicked.connect(self.choose_language)
-        grid_button=btn(tr('网格'),lambda:self.grid.setFocus())
-        self.bar=Header(self,self.nav,[self.language_button,self.theme_button,more],[grid_button,self.single,self.compare])
+        self.keys_button=studio.tool(btn('',lambda:self.desk.shortcuts()),'keys',tr('快捷键'))
+        self.full_button=studio.tool(btn('',lambda:self.desk.fullscreen()),'full',tr('全屏  F11'))
+        self.keys_button.hide()
+        self.full_button.hide()
+        grid_button=btn(tr('网格'),lambda:self.desk.switch('grid') if self.desk else self.grid.setFocus())
+        tools=[self.language_button,self.theme_button,self.keys_button,self.full_button,more]
+        self.bar=Header(self,self.nav,tools,[grid_button,self.single,self.compare])
         self.views=self.bar.views
         self.stack=QStackedWidget();row(main,self.bar,self.stack)
         home=Landing(self);self.stack.addWidget(home);self.resume=home.history
@@ -750,59 +761,92 @@ class Main(WorkspaceWindow,QWidget):
             tmp.write_text(json.dumps(dict(dark=self.dark)),encoding='utf8')
             tmp.replace(self.appearance)
         except OSError as exc:notice(self,tr('界面偏好未保存'),str(exc))
+        if self.desk:self.finish_view(self.desk.mode)
     def preview(self,it):
         self.open_view('single',self.grid.row(it))
     def open_view(self,mode,start=None):
-        if self.in_preview or not self.grid.count() or self.job:return
-        original_page=self.page
+        if not self.grid.count() or self.job:return
+        if mode=='compare' and self.grid.count()<2:return
+        if self.desk:
+            self.desk.switch(mode)
+            return
+        self._view_page=self.page
         self.in_preview=True
         self.rated_in_preview=False
-        pair=pair_paths=None
+        self._view_state={}
         k=max(0,self.grid.currentRow()) if start is None else start
-        state={}
-        if mode=='compare':
-            pair=desk.initial_pair(self,k)
-        try:
-            while mode in ('single','compare') and self.grid.count():
-                if mode=='compare' and self.grid.count()<2:break
-                dialog=desk.Desk(self,k,mode,pair,state) if mode=='compare' else Preview(self,k,state)
-                if state.get('size'):dialog.resize(state['size'])
-                if state.get('full'):dialog.setWindowState(Qt.WindowFullScreen)
-                try:
-                    dialog.exec()
-                    state.update(size=dialog.normalGeometry().size() if dialog.isFullScreen() else dialog.size(),full=dialog.isFullScreen())
-                    k=dialog.k
-                    if mode=='compare' and self.page==original_page:
-                        pair=dialog.pair
-                        pair_paths=[self.grid.item(j).data(Qt.UserRole) for j in pair]
-                    next_mode=dialog.next_mode
-                finally:
-                    dialog.shutdown()
-                    dialog.deleteLater()
-                if self.page!=original_page:break
-                if next_mode=='theme':
-                    self.toggle_theme()
-                    continue
-                if next_mode=='compare' and mode=='single':
-                    if pair_paths:
-                        rows={self.grid.item(j).data(Qt.UserRole):j for j in range(self.grid.count())}
-                        pair=[rows[p] for p in pair_paths if p in rows]
-                    if not pair or len(pair)!=2 or k not in pair:
-                        pair=desk.initial_pair(self,k,pin=True)
-                        state['active']=1
-                    else:state['active']=pair.index(k)
-                mode=next_mode
-                if mode in ('home','library','pick'):
-                    self.goto({'home':0,'library':2,'pick':1}[mode])
-        finally:
-            self.in_preview=False
+        pair=desk.initial_pair(self,k) if mode=='compare' else None
+        self.mount_view(mode,k,pair)
+    def view_tools(self,preview):
+        self.language_button.setVisible(not preview)
+        self.more_button.setVisible(not preview)
+        self.keys_button.setVisible(preview)
+        self.full_button.setVisible(preview)
+        self.bar.refresh()
+    def mount_view(self,mode,k,pair):
+        state=self._view_state
+        view=(desk.Desk(self,k,mode,pair,state,embedded=True) if mode=='compare'
+              else Preview(self,k,state,embedded=True))
+        self.desk=view
+        self.stack.addWidget(view)
+        self.stack.setCurrentWidget(view)
+        self.setWindowTitle(view.windowTitle())
+        self.bar.set_mode(mode)
+        self.views.show()
+        self.view_tools(True)
+        view.body.setFocus()
+    def restore_fullscreen(self):
+        if self._pre_full_maximized:self.showMaximized()
+        else:self.showNormal()
+        self.bar.sync_controls()
+    def finish_view(self,next_mode,view=None):
+        active=self.desk
+        if active is None or (view is not None and view is not active):return
+        k,mode,pair=active.k,active.mode,active.pair
+        state=self._view_state
+        if mode=='compare' and self.page==self._view_page:
+            state['pair_paths']=[self.grid.item(j).data(Qt.UserRole) for j in pair]
+        active.shutdown()
+        self.desk=None
+        if next_mode=='theme':
+            self.toggle_theme()
+            next_mode=mode
+        if next_mode=='compare' and self.grid.count()<2:next_mode='grid'
+        if next_mode in ('single','compare'):
+            if next_mode=='compare' and mode=='single':
+                rows={self.grid.item(j).data(Qt.UserRole):j for j in range(self.grid.count())}
+                pair=[rows[p] for p in state.get('pair_paths',[]) if p in rows]
+                if len(pair)!=2 or k not in pair:
+                    pair=desk.initial_pair(self,k,pin=True)
+                    state['active']=1
+                else:state['active']=pair.index(k)
+            # Select the replacement before removal so the stack never shows the grid between modes.
+            self.mount_view(next_mode,k,pair)
+        else:self.stack.setCurrentIndex(1)
+        self.stack.removeWidget(active)
+        active.hide()
+        active.deleteLater()
+        if self.desk:return
+        if self.isFullScreen():self.restore_fullscreen()
+        grabber=QWidget.mouseGrabber()
+        if grabber is not None:grabber.releaseMouse()
+        self.in_preview=False
+        self.setWindowTitle(tr('择影'))
+        self.bar.set_mode('grid')
+        self.bar.sync_controls()
+        self.view_tools(False)
+        if next_mode in ('home','library','pick'):
+            self.goto({'home':0,'library':2,'pick':1}[next_mode])
+        elif next_mode=='grid':
             if (self.rated_in_preview and self.page) or (self.page==1 and self.filter.currentIndex()==5):
                 path=self.grid.item(k).data(Qt.UserRole) if 0<=k<self.grid.count() else None
                 self.sort_view()
                 k=next((j for j in range(self.grid.count()) if self.grid.item(j).data(Qt.UserRole)==path),-1)
-            if self.page==original_page and 0<=k<self.grid.count():
+            if 0<=k<self.grid.count():
                 self.grid.setCurrentRow(k,QItemSelectionModel.NoUpdate)
                 self.grid.scrollToItem(self.grid.item(k))
+            self.sync()
+            self.grid.setFocus()
     def choose_language(self):
         dialog=QDialog(self)
         dialog.setWindowTitle('语言 / Language')
@@ -822,6 +866,7 @@ class Main(WorkspaceWindow,QWidget):
         dialog.deleteLater()
 
     def change_language(self,ui,files):
+        if self.desk:self.finish_view('grid')
         if self.job:return
         old=lang.UI
         try:lang.save(QApplication.instance(),self.state_dir,ui,files)
@@ -925,6 +970,7 @@ class Main(WorkspaceWindow,QWidget):
         write_catalog(data,albums,self.task)
         self.data=data;self.albums=albums;self.grid.records=data
     def goto(self,k,album_idx=0):
+        if self.desk:self.finish_view(None)
         self.list_action.setVisible(k!=0)
         self.page=k;self.stack.setCurrentIndex(bool(k))
         self.apply_theme()
@@ -1119,8 +1165,10 @@ class Main(WorkspaceWindow,QWidget):
         path=QFileDialog.getExistingDirectory(self,tr('选择照片文件夹'))
         if path:self.start([Path(path)])
     def dragEnterEvent(self,e):
+        if self.desk:return
         if not self.job and any(u.isLocalFile() for u in e.mimeData().urls()):e.setDropAction(Qt.CopyAction);e.accept()
     def dropEvent(self,e):
+        if self.desk:return
         if not self.job:
             e.setDropAction(Qt.CopyAction);e.accept()
             self.start([Path(u.toLocalFile()) for u in e.mimeData().urls() if u.isLocalFile()])
@@ -1131,6 +1179,7 @@ class Main(WorkspaceWindow,QWidget):
         dest=QFileDialog.getExistingDirectory(self,tr('将 {0} 张原片按分类复制为 {1} 份到…').format(count, len(paths)))
         if dest:self.start(paths,dest)
     def start(self,paths,dest=None,upgrade=False,task=None):
+        if self.desk:self.finish_view(None)
         if self.job:return
         self.stack.setCurrentIndex(2)
         self.views.hide()
@@ -1165,6 +1214,7 @@ class Main(WorkspaceWindow,QWidget):
         if j.ai_error:notice(self,tr('本地 AI 未完成'),tr('已保留画面评分。可在修复模型后重新导入补充识别。'),j.ai_error)
         j.deleteLater()
     def closeEvent(self,e):
+        if self.desk:self.desk.shutdown()
         if self.job:self.job.requestInterruption();e.ignore()
         else:
             if self.draft_timer.isActive():self.save_checks()

@@ -42,8 +42,10 @@ def review():
     d.note.setText('测试调整')
     d.accept()
 def open_review():
-    d=q.activeModalWidget()
-    assert isinstance(d,app.Preview)
+    d=w.desk
+    assert isinstance(d,app.Preview) and d.window() is w
+    assert q.activeModalWidget() is None
+    assert [x for x in q.topLevelWidgets() if x.isVisible()]==[w]
     assert len(d.parts)==6
     QTimer.singleShot(0,review)
     d.details.click()
@@ -81,8 +83,9 @@ with tempfile.TemporaryDirectory(dir='.') as td:
     w.sort_by.setCurrentIndex(0);assert names()==unchanged
     path=w.grid.item(0).data(Qt.UserRole)
     w.rate(path,7)
-    QTimer.singleShot(0,open_review)
     w.preview(w.grid.item(0))
+    open_review()
+    assert w.desk is None and w.stack.currentIndex()==1
     assert w.data[path]['score']==100 and w.ratings.get(w.data[path])==7
     assert len(w.selected())==2
     QTimer.singleShot(0,choose)

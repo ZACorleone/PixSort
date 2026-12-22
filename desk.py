@@ -270,15 +270,19 @@ class Pane:
     def review(self):
         self.d.activate(self.side)
         rec=self.record()
-        dlg=J.Review(self.d,rec)
+        dlg=J.Review(self.d.window(),rec)
         if dlg.exec()==QDialog.Accepted:
             self.d.main.set_score(rec,dlg.record)
             self.d.refresh()
         dlg.deleteLater()
 
 class Desk(WorkspaceWindow,QDialog):
-    def __init__(self,main,k,mode,pair=None,state=None):
+    def __init__(self,main,k,mode,pair=None,state=None,embedded=False):
         super().__init__(main)
+        self.embedded=embedded
+        if embedded:
+            self.unified=False
+            self.setWindowFlags(Qt.Widget)
         self.main=main
         self.state=state if state is not None else {}
         self.mode=mode
@@ -295,11 +299,12 @@ class Desk(WorkspaceWindow,QDialog):
         self.ink=c.ink
         self.accent=c.accent
         self.setWindowTitle(tr('择影  ·  ')+(tr('对比') if self.compare else tr('单张')))
-        # Create the custom frame before copying the workspace size, otherwise
-        # Windows adds the reclaimed caption height on every view switch.
-        if self.unified:self.winId()
-        self.resize(main.size())
-        self.setMinimumSize(960,620)
+        if not embedded:
+            # Create the custom frame before copying the workspace size, otherwise
+            # Windows adds the reclaimed caption height on every view switch.
+            if self.unified:self.winId()
+            self.resize(main.size())
+            self.setMinimumSize(960,620)
         self.panes=[Pane(self,j) for j in range(len(self.pair))]
         self.strip=Strip(self)
         self.count=label('','muted')
@@ -312,9 +317,14 @@ class Desk(WorkspaceWindow,QDialog):
         self.fit=button(tr('适屏'),lambda:self.current().change(False),'fit')
         self.mirrors={}
         content=self.comparison() if self.compare else self.single()
-        self.bar=self.header()
-        self.body=frame(line(self.bar,content,vertical=True,gap=0),'desk')
-        self.body.layout().setStretch(1,1)
+        if embedded:
+            self.bar=main.bar
+            self.compare_button=main.compare
+            self.body=frame(line(content,vertical=True,gap=0),'desk')
+        else:
+            self.bar=self.header()
+            self.body=frame(line(self.bar,content,vertical=True,gap=0),'desk')
+            self.body.layout().setStretch(1,1)
         if not self.compare:
             self.photo=self.current()
             self.info=self.total
@@ -325,13 +335,17 @@ class Desk(WorkspaceWindow,QDialog):
         self.body.setFocus()
         self.setLayout(line(self.body))
         for b in self.findChildren(QPushButton):b.setAutoDefault(False)
+        self._shortcuts=[]
+        def bind(key,fn):
+            self._shortcuts.append(QShortcut(QKeySequence(key),self,activated=fn))
+        if embedded:bind(Qt.Key_Escape,lambda:self.switch('grid'))
         for key,fn in [('Left',lambda:self.step(-1)),('Right',lambda:self.step(1)),
                        ('Space',lambda:self.panes[self.active].toggle()),
                        ('Z',lambda:self.current().change(not self.current().native)),
                        ('F11',self.fullscreen),('-',self.minus.click),('=',self.plus.click),('+',self.plus.click)]:
-            QShortcut(QKeySequence(key),self,activated=fn)
+            bind(key,fn)
         for n in range(6):
-            QShortcut(QKeySequence(str(n)),self,activated=lambda v=n:self.panes[self.active].rate(v*2))
+            bind(str(n),lambda v=n:self.panes[self.active].rate(v*2))
         self.refresh()
     def header(self):
         modes=[button(t,lambda m=m:self.switch(m)) for t,m in ((tr('网格'),'grid'),(tr('单张'),'single'),(tr('对比'),'compare'))]
@@ -579,8 +593,8 @@ class Desk(WorkspaceWindow,QDialog):
             with QSignalBlocker(self.zoom_slider):
                 self.zoom_slider.setValue(round(1600*math.log(max(1.,value*100),800)))
     def enter_zoom(self):
-        value,ok=QInputDialog.getDouble(self,tr('精确缩放'),tr('缩放比例（%）'),max(1.,self.current().scale()*100),1.,800.,1)
-        self.activateWindow()
+        value,ok=QInputDialog.getDouble(self.window(),tr('精确缩放'),tr('缩放比例（%）'),max(1.,self.current().scale()*100),1.,800.,1)
+        self.window().activateWindow()
         self.current().setFocus()
         if ok:self.current().zoom_to(value/100)
     def thirds(self):
@@ -591,15 +605,28 @@ class Desk(WorkspaceWindow,QDialog):
         self.main.destinations(True)
         if self.main.page==2:self.accept()
     def shortcuts(self):
-        QMessageBox.information(self.main,tr('选片快捷键'),tr('← →    切换照片或候选片 B\n空格    勾选当前照片\n1 ~ 5    评星，0 清除\nZ    原始像素 / 适屏\n+  −    微调缩放\nF11    全屏\nEsc    返回网格\n\n对比时，点击照片选定操作侧。交换位置可更换参考片。'))
+        QMessageBox.information(self.window() if self.embedded else self.main,tr('选片快捷键'),tr('← →    切换照片或候选片 B\n空格    勾选当前照片\n1 ~ 5    评星，0 清除\nZ    原始像素 / 适屏\n+  −    微调缩放\nF11    全屏\nEsc    返回网格\n\n对比时，点击照片选定操作侧。交换位置可更换参考片。'))
     def fullscreen(self):
-        if self.isFullScreen():self.showNormal()
+        if self.embedded:
+            if self.main.isFullScreen():
+                self.main.restore_fullscreen()
+            else:
+                self.main._pre_full_maximized=self.main.isMaximized()
+                self.main.showFullScreen()
+                self.bar.sync_controls()
+        elif self.isFullScreen():self.showNormal()
         else:self.showFullScreen()
     def switch(self,mode):
-        if mode==self.mode:return
+        if self.closed or mode==self.mode:return
         if self.library and mode=='library':mode='grid'
         self.next_mode=mode
         self.accept()
+    def accept(self):
+        if not self.embedded:return super().accept()
+        if not self.closed:self.main.finish_view(self.next_mode,self)
+    def reject(self):
+        if not self.embedded:return super().reject()
+        if not self.closed:self.main.finish_view(self.next_mode,self)
     def resizeEvent(self,e):
         super().resizeEvent(e)
         if hasattr(self,'rail'):
@@ -609,6 +636,7 @@ class Desk(WorkspaceWindow,QDialog):
     def shutdown(self):
         if self.closed:return
         self.closed=True
+        for sc in self._shortcuts:sc.setEnabled(False)
         if self.compare:self.state.update(active=self.active,link=self.linked.isChecked())
         self.strip.stop()
         for p in self.panes:p.photo.clear()

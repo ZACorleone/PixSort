@@ -61,7 +61,7 @@ class WorkspaceWindow:
             user32.DefWindowProcW(msg.hWnd, code, msg.wParam, msg.lParam)
             rect.top = y + (rect.left - x if user32.IsZoomed(msg.hWnd) else 0)
             return True, 0
-        if not hasattr(self, 'bar') or self.isFullScreen():
+        if not hasattr(self, 'bar') or not self.bar.isVisible() or self.isFullScreen():
             return super().nativeEvent(kind, message)
         if code == WM_NCHITTEST:
             pt = client_point(msg)
@@ -75,17 +75,17 @@ class WorkspaceWindow:
                         return True, HTTOPRIGHT
                     return True, HTTOP
                 child = self.childAt(QPoint(x, y))
-                if child is self.bar.maximize:
+                if hasattr(self.bar, 'maximize') and child is self.bar.maximize:
                     return True, HTMAXBUTTON  # Windows 11 snap layouts
                 if isinstance(child, QPushButton) or child is self.bar.views:
                     return True, HTCLIENT
                 return True, HTCAPTION
-        elif code in (WM_NCLBUTTONDOWN, WM_NCLBUTTONDBLCLK) and msg.wParam == HTMAXBUTTON:
+        elif hasattr(self.bar, 'maximize') and code in (WM_NCLBUTTONDOWN, WM_NCLBUTTONDBLCLK) and msg.wParam == HTMAXBUTTON:
             # Give the Qt button normal mouse capture, including drag-out cancellation.
             pt = client_point(msg)
             user32.SendMessageW(msg.hWnd, WM_LBUTTONDOWN, 1, (pt.y << 16) | (pt.x & 0xffff))
             return True, 0
-        elif code in (WM_NCMOUSEMOVE, WM_MOUSEMOVE, WM_NCMOUSELEAVE):
+        elif hasattr(self.bar, 'maximize') and code in (WM_NCMOUSEMOVE, WM_MOUSEMOVE, WM_NCMOUSELEAVE):
             hover = code == WM_NCMOUSEMOVE and msg.wParam == HTMAXBUTTON
             button = self.bar.maximize
             if button.underMouse() != hover:
