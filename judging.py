@@ -55,6 +55,7 @@ class Review(QDialog):
         outer=QVBoxLayout(self);outer.setContentsMargins(18,14,18,14)
         self.title=label('','brand');outer.addWidget(self.title)
         outer.addWidget(label(f"{genre_title(item)}  ·  {tr(task['purpose'])} {task['target']} px    /    {tr(render['source'])} {render['size'][0]} × {render['size'][1]}  ·  {tr(render['color'])}    /    {tr(A.RULE)}"))
+        outer.addWidget(label(tr('评分仅作辅助参考，非作品优劣评判标准'),'muted'))
         self.tabs=QTabWidget();outer.addWidget(self.tabs,1)
         sheet=QWidget();sheet.setObjectName('sheet')
         scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(sheet)

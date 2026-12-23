@@ -475,8 +475,10 @@ class Desk(WorkspaceWindow,QDialog):
             self.parts.append((bar,val))
         scores.setColumnStretch(1,1)
         self.details=button(tr('解读与复评  ↗'),p.review,'link')
+        score_note=label(tr('评分仅作辅助参考，非作品优劣评判标准'),'muted')
+        score_note.setWordWrap(True)
         score=group(line(label(tr('作品评分'),'headline'),1,self.details),
-                    line(self.total,self.subject),scores)
+                    line(self.total,self.subject),scores,score_note)
         self.points=label()
         self.points.setProperty('mono',True)
         threshold=slider(0,100,self.main.points.value(),tr('选片严格度'))

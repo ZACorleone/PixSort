@@ -562,8 +562,10 @@ class Main(WorkspaceWindow,QWidget):
         self.include_copies.setChecked(include_copies)
         self.include_copies.setToolTip(tr('允许推荐内容完全相同的文件。优先推荐不同画面，有剩余名额才推荐达标副本。'))
         settings=box(self.strict_panel,g=10)
+        score_note=label(tr('评分仅作辅助参考，非作品优劣评判标准'),'muted')
+        score_note.setWordWrap(True)
         row(settings,label(tr('推荐条件'),'headline'),row(box(h=True,g=4),label(tr('严格度'),'muted'),1,self.points),
-            self.strictness,self.cap,self.include_copies)
+            self.strictness,self.cap,self.include_copies,score_note)
 
         self.strictness.sliderMoved.connect(self.preview_minimum)
         self.strictness.valueChanged.connect(self.slider_commit)

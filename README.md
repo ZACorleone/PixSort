@@ -8,6 +8,8 @@ Windows 本地选片工具 · Offline photo culling for Windows
 
 择影帮助摄影师在本机完成相似照片分组、双图对比、半星评分和精选导出。界面语言与报告语言可独立选择。
 
+> **说明**：目前软件内的自动打分仅作为选片辅助，仅供参考，并非评鉴一张摄影作品好坏的真正标准。
+
 ![择影单张预览与评分](docs/zh-review.png)
 
 ## 开源许可 · License
@@ -34,6 +36,8 @@ PixSort runs locally on Windows x64. Import photos, compare similar frames,
 rate favorites and export copies. Choose interface and CSV/TXT languages
 independently in the top bar. Use More actions to back up before upgrading. Installed copies use
 %LOCALAPPDATA%\PixSort. Portable copies keep 选片数据 beside the executable.
+
+> **Note:** Automated scores are intended as a culling aid for reference only and do not represent a standard for judging the quality or artistic merit of a photograph.
 
 Use 64-bit CPython 3.12 in a fresh environment. The offline AI archive is separate from Git. You can start the UI without the archive.
 For full inference, tests and packaging, place the matching archive beside the checkout.
