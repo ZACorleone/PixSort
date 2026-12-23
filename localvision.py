@@ -18,9 +18,12 @@ class Encoder:
         model=ROOT/'vision_model_quantized.onnx'
         with model.open('rb') as f:
             if hashlib.file_digest(f,'sha256').hexdigest()!=VISION_SHA:raise RuntimeError('模型校验失败')
-        sys.path.insert(0,str(ROOT))
-        try:import onnxruntime_pybind11_state as ort
-        finally:sys.path.pop(0)
+        if sys.platform=='darwin':
+            from onnxruntime.capi import onnxruntime_pybind11_state as ort
+        else:
+            sys.path.insert(0,str(ROOT))
+            try:import onnxruntime_pybind11_state as ort
+            finally:sys.path.pop(0)
         if hasattr(ort,'disable_telemetry_events'):ort.disable_telemetry_events()
         options=ort.SessionOptions()
         options.log_severity_level=3

@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import tempfile
 import zipfile
 
@@ -24,6 +25,12 @@ class Layout:
 
 def locations(home, local=None):
     old=home/'选片数据'
+    # A macOS app bundle is normally read-only at runtime. Keep its catalog,
+    # thumbnails and backups in the user's standard Library folders.
+    if sys.platform=='darwin':
+        support=Path.home()/'Library'/'Application Support'/'PixSort'
+        cache=Path.home()/'Library'/'Caches'/'PixSort'
+        return Layout(support/'Data',cache,support/'Backup',old)
     if (home/'install-language.txt').is_file():
         base=Path(local or os.environ['LOCALAPPDATA'])/'PixSort'
         return Layout(base/'Data',base/'Cache',base/'Backup',old)

@@ -89,7 +89,8 @@ class Job(QThread):
                     if p.is_dir():
                         for base,dirs,names in os.walk(p,onerror=lambda e:bad.append(str(e))):
                             if self.isInterruptionRequested():break
-                            dirs[:]=[d for d in dirs if Path(base,d)!=CACHE and not os.path.isjunction(Path(base,d))]
+                            isjunction=getattr(os.path,'isjunction',lambda path:False)
+                            dirs[:]=[d for d in dirs if Path(base,d)!=CACHE and not isjunction(Path(base,d))]
                             if Path(base)==CACHE:continue
                             for name in sorted(names):add(Path(base,name))
                     elif p.is_file(): add(p)

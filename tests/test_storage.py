@@ -9,9 +9,15 @@ with TemporaryDirectory() as name:
     root=Path(name)
     old=root/'选片数据'
     old.mkdir()
-    assert storage.locations(root).root==old
-    (root/'install-language.txt').write_text('en')
-    layout=storage.locations(root,root/'local')
+    with patch('sys.platform','darwin'), patch.object(Path,'home',return_value=root):
+        mac=storage.locations(root)
+        support=root/'Library'/'Application Support'/'PixSort'
+        assert mac.root==support/'Data' and mac.backup==support/'Backup'
+        assert mac.cache==root/'Library'/'Caches'/'PixSort'
+    with patch('sys.platform','win32'):
+        assert storage.locations(root).root==old
+        (root/'install-language.txt').write_text('en')
+        layout=storage.locations(root,root/'local')
     cat=b'{"data":{},"albums":["first"]}'
     (old/'catalog.json').write_bytes(cat)
     (old/'note.jpg').write_bytes(b'private')
