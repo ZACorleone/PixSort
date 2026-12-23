@@ -1,0 +1,88 @@
+name: macOS Release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing published release tag (e.g. v1.1.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-release-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - name: Resolve published version and source
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected vX.Y.Z"; exit 1; }
+          gh api "repos/$GH_REPO/releases/tags/$TAG" | jq -e '.draft == false and .immutable != true'
+          ref="refs/tags/$TAG"
+          # The original v1.1.1 tag predates the macOS port (PR #1).
+          if [[ "$TAG" == v1.1.1 && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            ref=734b4aa1bedc446877fcb7810a6c163893e10395
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.source.outputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: arm64
+      - name: Build and test the full offline app
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "v$(python -c 'from version import VERSION; print(VERSION)')" = "$TAG"
+          python -m pip install -r requirements-macos.txt
+          python tools/macos_models.py
+          ./build-macos.sh full
+          cd dist
+          dmg="PixSort-${TAG#v}-macOS-arm64.dmg"
+          shasum -a 256 "$dmg" > "$dmg.sha256"
+          git rev-parse HEAD > "$dmg.source.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-full
+          path: dist/*.dmg*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-full
+      - name: Attach verified files without overwriting existing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dmg="PixSort-${TAG#v}-macOS-arm64.dmg"
+          sha256sum "$dmg" | cmp - "$dmg.sha256"
+          gh release upload "$TAG" "$dmg" "$dmg.sha256" "$dmg.source.txt"
