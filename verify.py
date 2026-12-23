@@ -9,23 +9,28 @@ def check(base,window):
     with Image.open(landscape) as im:
         im.convert('RGB').resize((960,640)).save(sample,quality=93)
     import localvision as V,semantics as S
-    with V.Session() as session:
-        sample_ai=E.inspect(landscape,None,vision=session)
-        assert sample_ai.get('ai'),session.error
-        assert S.genre(sample_ai)!='待确认',str(sample_ai['ai'])
-        worker=session.process
-        known={}
-        copy=base/'duplicate.jpg'
-        copy.write_bytes(sample.read_bytes())
-        first=E.inspect(sample,None,known,vision=session,defer=True)
-        duplicate=E.inspect(copy,None,known,vision=session,defer=True)
-        last=E.inspect(landscape,None,known,vision=session,defer=True)
-        session.flush()
-        E.group([first,duplicate,last])
-        assert first['ai']==duplicate['ai'] and first['score']==duplicate['score']
-        assert last['ai']==sample_ai['ai'] and not session.error
-    assert worker.poll()==0
-    assert not hasattr(window,'rules') and not hasattr(window,'series') and 'body' in sample_ai['ai']
+    if V.LITE:
+        with V.Session() as session:
+            result=E.inspect(sample,None,vision=session)
+            assert not result.get('ai') and session.process is None and not session.error
+    else:
+        with V.Session() as session:
+            sample_ai=E.inspect(landscape,None,vision=session)
+            assert sample_ai.get('ai'),session.error
+            assert S.genre(sample_ai)!='待确认',str(sample_ai['ai'])
+            worker=session.process
+            known={}
+            copy=base/'duplicate.jpg'
+            copy.write_bytes(sample.read_bytes())
+            first=E.inspect(sample,None,known,vision=session,defer=True)
+            duplicate=E.inspect(copy,None,known,vision=session,defer=True)
+            last=E.inspect(landscape,None,known,vision=session,defer=True)
+            session.flush()
+            E.group([first,duplicate,last])
+            assert first['ai']==duplicate['ai'] and first['score']==duplicate['score']
+            assert last['ai']==sample_ai['ai'] and not session.error
+        assert worker.poll()==0
+        assert not hasattr(window,'rules') and not hasattr(window,'series') and 'body' in sample_ai['ai']
     pics=[]
     with Image.open(sample) as im:
         for ext in ('jpg','png','tiff','webp','heic','avif','bmp'):

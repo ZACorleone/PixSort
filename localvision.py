@@ -5,6 +5,7 @@ from contextlib import closing
 from pathlib import Path
 import struct,hashlib,json,os,sys,subprocess
 ROOT=Path(__file__).resolve().parent/'ai'
+LITE=sys.platform=='darwin' and getattr(sys,'frozen',False) and (ROOT/'lite.txt').is_file()
 MODEL='CLIP ViT-B/32 · INT8'
 VERSION='clip-b32-int8-2'
 VISION_SHA='583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299'
@@ -254,7 +255,7 @@ class Session:
         if 'error' in data:raise RuntimeError(data['error'])
         return data
     def _send(self,im):
-        if self.error:return None
+        if LITE or self.error:return None
         from PIL import Image,ImageOps
         try:
             if self.process is None:
