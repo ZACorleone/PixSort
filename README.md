@@ -2,7 +2,7 @@
 
 [Windows x64 安装包 · Installer](https://github.com/ZACorleone/PixSort/releases/download/v1.1.1/PixSort-1.1.1-Windows-x64.exe) · [macOS Apple Silicon DMG · Preview](https://github.com/ZACorleone/PixSort/releases/download/v1.1.1/PixSort-Full-1.1.1-macOS-arm64.dmg)
 
-[Windows 更新说明与校验值 · Release notes and checksums](https://github.com/ZACorleone/PixSort/releases/tag/v1.1.1) · [macOS 更新说明与校验值 · Release notes and checksum](https://github.com/ZACorleone/PixSort/releases/tag/v1.1.1-macos.1)
+[发布说明与校验值 · Release notes and checksums](https://github.com/ZACorleone/PixSort/releases/tag/v1.1.1)
 
 本地选片工具 · Offline photo culling for Windows and macOS
 
