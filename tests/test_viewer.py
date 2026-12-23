@@ -6,6 +6,10 @@ from PySide6.QtTest import QTest
 def stats(name):
     gc.collect()
     a.processEvents()
+    if sys.platform=="darwin":
+        import resource
+        print(name,"peak MiB",round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1048576,1),flush=True)
+        return
     s=(ct.c_size_t*10)()
     assert ct.windll.psapi.GetProcessMemoryInfo(ct.c_void_p(-1),ct.byref(s),ct.sizeof(s))
     print(name,'current / peak MiB',round(s[2]/1048576,1),round(s[1]/1048576,1),flush=True)

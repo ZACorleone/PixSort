@@ -89,7 +89,8 @@ class Job(QThread):
                     if p.is_dir():
                         for base,dirs,names in os.walk(p,onerror=lambda e:bad.append(str(e))):
                             if self.isInterruptionRequested():break
-                            dirs[:]=[d for d in dirs if Path(base,d)!=CACHE and not os.path.isjunction(Path(base,d))]
+                            isjunction=getattr(os.path,'isjunction',lambda path:False)
+                            dirs[:]=[d for d in dirs if Path(base,d)!=CACHE and not isjunction(Path(base,d))]
                             if Path(base)==CACHE:continue
                             for name in sorted(names):add(Path(base,name))
                     elif p.is_file(): add(p)
@@ -403,7 +404,7 @@ class Preview(desk.Desk):
 
 class Main(WorkspaceWindow,QWidget):
     def __init__(self):
-        super().__init__();self.setObjectName('root');self.setWindowTitle(tr('择影'))
+        super().__init__();self.setObjectName('root');self.setWindowTitle(tr('择影') + (' Lite' if V.LITE else ''))
         self.setMinimumSize(960,620);self.resize(1280,800);self.setAcceptDrops(True)
         self.data={};self.albums=[];self.job=None;self.page=0
         self.state_dir=STATE.parent
@@ -467,7 +468,7 @@ class Main(WorkspaceWindow,QWidget):
 
     def build_workspace(self,minimum,limit,include_copies):
         main=self.layout()
-        self.setWindowTitle(tr('择影'))
+        self.setWindowTitle(tr('择影') + (' Lite' if V.LITE else ''))
         self.nav=[btn(t,lambda k=k:self.goto(k),'nav') for k,t in enumerate([tr('导入'),tr('选片'),tr('精选库')])]
         self.appearance=self.state_dir/'appearance.json'
         try:self.dark=json.loads(self.appearance.read_text('utf8')).get('dark') is True
@@ -833,7 +834,7 @@ class Main(WorkspaceWindow,QWidget):
         grabber=QWidget.mouseGrabber()
         if grabber is not None:grabber.releaseMouse()
         self.in_preview=False
-        self.setWindowTitle(tr('择影'))
+        self.setWindowTitle(tr('择影') + (' Lite' if V.LITE else ''))
         self.bar.set_mode('grid')
         self.bar.sync_controls()
         self.view_tools(False)

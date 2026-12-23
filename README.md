@@ -32,6 +32,8 @@ See [brand rights](COPYRIGHT.txt) and [third-party notices](THIRD_PARTY_NOTICES.
 
 ## Development
 
+[macOS 本地构建（Apple Silicon）](docs/macos.md)
+
 PixSort runs locally on Windows x64. Import photos, compare similar frames,
 rate favorites and export copies. Choose interface and CSV/TXT languages
 independently in the top bar. Use More actions to back up before upgrading. Installed copies use

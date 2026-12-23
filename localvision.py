@@ -5,6 +5,7 @@ from contextlib import closing
 from pathlib import Path
 import struct,hashlib,json,os,sys,subprocess
 ROOT=Path(__file__).resolve().parent/'ai'
+LITE=sys.platform=='darwin' and getattr(sys,'frozen',False) and (ROOT/'lite.txt').is_file()
 MODEL='CLIP ViT-B/32 · INT8'
 VERSION='clip-b32-int8-2'
 VISION_SHA='583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299'
@@ -18,9 +19,12 @@ class Encoder:
         model=ROOT/'vision_model_quantized.onnx'
         with model.open('rb') as f:
             if hashlib.file_digest(f,'sha256').hexdigest()!=VISION_SHA:raise RuntimeError('模型校验失败')
-        sys.path.insert(0,str(ROOT))
-        try:import onnxruntime_pybind11_state as ort
-        finally:sys.path.pop(0)
+        if sys.platform=='darwin':
+            from onnxruntime.capi import onnxruntime_pybind11_state as ort
+        else:
+            sys.path.insert(0,str(ROOT))
+            try:import onnxruntime_pybind11_state as ort
+            finally:sys.path.pop(0)
         if hasattr(ort,'disable_telemetry_events'):ort.disable_telemetry_events()
         options=ort.SessionOptions()
         options.log_severity_level=3
@@ -251,7 +255,7 @@ class Session:
         if 'error' in data:raise RuntimeError(data['error'])
         return data
     def _send(self,im):
-        if self.error:return None
+        if LITE or self.error:return None
         from PIL import Image,ImageOps
         try:
             if self.process is None:
